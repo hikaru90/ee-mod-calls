@@ -13,7 +13,7 @@
   import { invalidate } from '$app/navigation'
   import { resolve } from '$app/paths'
   import CallNowButton from '../../ui/call-now-button.svelte'
-  import { getCallPresence } from '$lib/calls/call-presence.svelte'
+  import { browserPresenceChannel, CallPresence } from '$lib/calls/call-presence.svelte'
   import CallRowSummary from '../../ui/call-row-summary.svelte'
   import { openCallTab, reserveCallTab } from '$lib/calls/call-tab'
   import {
@@ -50,7 +50,9 @@
   let { data }: { data: PageData } = $props()
 
   const liveCalls = getLiveCalls()
-  const presence = getCallPresence()
+  // Which call this browser is in, across its tabs: a BroadcastChannel (call-presence.svelte.ts), so this
+  // island's own listener sees the same as the nucleus layout's; connected on mount, closed on destroy.
+  const presence = new CallPresence()
   const client = callsClient()
   const brainApi = brainClient()
 
@@ -123,6 +125,7 @@
   let unsubscribe = () => {}
   let clock: ReturnType<typeof setInterval> | undefined
   onMount(() => {
+    presence.connect(browserPresenceChannel)
     clock = setInterval(() => (nowMs = Date.now()), 30_000)
     liveIds = new Set(liveCalls.calls.map((c) => c.id))
     unsubscribe = liveCalls.subscribe(() => {
@@ -134,6 +137,7 @@
   })
   onDestroy(() => {
     unsubscribe()
+    presence.close()
     clearInterval(clock)
   })
 

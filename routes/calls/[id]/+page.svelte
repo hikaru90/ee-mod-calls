@@ -7,7 +7,7 @@
   import { browserActiveCall } from '../../../ui/active-call.svelte'
   import { CallBrain } from '../../../ui/call-brain.svelte'
   import { CallChat } from '../../../ui/call-chat.svelte'
-  import { getCallPresence } from '$lib/calls/call-presence.svelte'
+  import { browserPresenceChannel, CallPresence } from '$lib/calls/call-presence.svelte'
   import { callTabName, leaveDecision, openCallTab } from '$lib/calls/call-tab'
   import { browserCallTranscription } from '../../../ui/call-transcription.svelte'
   import CallView from '../../../ui/call-view.svelte'
@@ -43,7 +43,9 @@
    */
   let { data }: { data: PageData } = $props()
 
-  const presence = getCallPresence()
+  // Which call this browser is in, across its tabs: a BroadcastChannel (call-presence.svelte.ts), so this
+  // island's own listener sees the same as the nucleus layout's; connected on mount, closed on destroy.
+  const presence = new CallPresence()
   const liveCalls = getLiveCalls()
   const client = callsClient()
   const active = browserActiveCall(client)
@@ -74,6 +76,7 @@
   }
 
   onMount(() => {
+    presence.connect(browserPresenceChannel)
     closable = window.opener !== null
     untrack = presence.track(active)
     transcription.connect()
@@ -88,6 +91,7 @@
 
   onDestroy(() => {
     untrack()
+    presence.close()
     unfeed()
     unchat()
     active.close()

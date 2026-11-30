@@ -5,10 +5,10 @@
  * (plan/phase-module-releases.md §11; their types are the core's, $lib/ports/messages).
  * A meeting has no owner: its explicit invite list (call_participant rows) is the membership.
  */
-export type {
-  CallContext,
-  CallContextPort,
-  CallEnded,
-  CallLogPort,
-  ConversationKind,
-} from '$lib/ports/messages'
+import type { ConversationKind, MessagesCallContexts, MessagesCallLog } from '$lib/ports/messages'
+
+export type { ConversationKind }
+export type CallContextPort = MessagesCallContexts
+export type CallContext = NonNullable<Awaited<ReturnType<CallContextPort['open']>>>
+export type CallLogPort = MessagesCallLog
+export type CallEnded = Parameters<CallLogPort['callEnded']>[0]
