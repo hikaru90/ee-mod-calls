@@ -1,5 +1,5 @@
-import type { PageServerLoad } from '$lib/module-kit/types'
 import { error, redirect } from '@sveltejs/kit'
+import type { PageServerLoad } from '$lib/module-kit/types'
 
 /**
  * /calls/[id]: the call page — a call's own tab, full-screen without the app
@@ -7,7 +7,7 @@ import { error, redirect } from '@sveltejs/kit'
  * service; a call I may not see is "not found"). Joining — accept, token,
  * room — happens in the browser.
  */
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load = (async ({ locals, params }) => {
   if (!locals.user) throw redirect(302, '/login')
   const { liveCallsService } = await import('../../../live')
   const { CallsError } = await import('../../../index')
@@ -17,4 +17,4 @@ export const load: PageServerLoad = async ({ locals, params }) => {
     if (err instanceof CallsError && err.code === 'not_found') throw error(404, 'Call not found')
     throw err
   }
-}
+}) satisfies PageServerLoad

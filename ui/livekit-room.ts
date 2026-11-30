@@ -1,4 +1,3 @@
-import type { CallParticipant, Device, EndReason, MediaFailure } from '$lib/calls/call-state'
 import {
   DisconnectReason,
   MediaDeviceFailure,
@@ -8,8 +7,9 @@ import {
   type Participant,
   type RemoteTrack,
 } from 'livekit-client'
-import { GUEST_ATTRIBUTE, GUEST_ROLE } from '../../../modules/calls/guest-attribute'
+import type { CallParticipant, Device, EndReason, MediaFailure } from '$lib/calls/call-state'
 import { audioCaptureOf, videoCaptureOf, type MediaSettings } from '$lib/calls/media-settings'
+import { GUEST_ATTRIBUTE, GUEST_ROLE } from '../../../modules/calls/guest-attribute'
 import { MediaError, type CallRoom, type RoomSignal } from './room'
 
 /**

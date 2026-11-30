@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CallsHub } from './hub'
-import { fixture } from './test-fixtures'
 import { InCallWatcher } from './in-call-watch'
+import { fixture } from './test-fixtures'
 
 /** The real Calls hub over its in-memory service, every stored change "NOTIFY"-ed into dispatch. */
 function setup() {

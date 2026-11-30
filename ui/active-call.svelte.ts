@@ -20,8 +20,8 @@ import {
   type DeviceLists,
   type DeviceStorage,
 } from '$lib/calls/devices'
-import { nextSpeaker } from './layout'
 import { DEFAULT_MEDIA, readMedia, saveMedia, type MediaSettings } from '$lib/calls/media-settings'
+import { nextSpeaker } from './layout'
 import { MediaError, type CallRoom, type RoomSignal } from './room'
 
 /**

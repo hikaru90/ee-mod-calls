@@ -1,14 +1,15 @@
 <script lang="ts">
-  import type { PageData } from '$lib/module-kit/types'
+  import type { load } from './+page.server'
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import { resolve } from '$app/paths'
-  import BrainRecap from '../../../../ui/brain-recap.svelte'
   import { brainClient } from '$lib/calls/client'
   import { readingTurns } from '$lib/calls/format'
-  import { recapImportHref } from '../../../../ui/recap-import'
   import PageFrame from '$lib/components/page/page-frame.svelte'
   import PageHeader from '$lib/components/page/page-header.svelte'
+  import type { PageProps } from '$lib/module-kit/types'
   import { docTitle } from '$lib/shell/title'
+  import BrainRecap from '../../../../ui/brain-recap.svelte'
+  import { recapImportHref } from '../../../../ui/recap-import'
 
   /**
    * A call's transcript (call transcripts, option A): what each person said,
@@ -16,7 +17,7 @@
    * (from when someone answered) — with what was written in the call's chat,
    * each line marked "Chat". Only people who were in the call get here.
    */
-  let { data }: { data: PageData } = $props()
+  let { data }: PageProps<typeof load> = $props()
 
   const since = $derived(data.call.answeredAt ?? data.segments[0]?.startedAt ?? data.call.startedAt)
   const turns = $derived(readingTurns(data.segments, since, data.chat))

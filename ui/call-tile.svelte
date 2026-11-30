@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { CallTile } from '$lib/calls/call-state'
   import MicOff from '@lucide/svelte/icons/mic-off'
   import ScreenShare from '@lucide/svelte/icons/screen-share'
+  import type { CallTile } from '$lib/calls/call-state'
   import UserAvatar from '$lib/components/user-avatar.svelte'
 
   /**

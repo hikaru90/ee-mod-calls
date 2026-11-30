@@ -1,13 +1,13 @@
-import type { CallChatMessageDto, CallChatPage, CallDto, ChatClient } from '$lib/calls/client'
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
 import { page, userEvent } from 'vitest/browser'
+import type { CallChatMessageDto, CallChatPage, CallDto, ChatClient } from '$lib/calls/client'
+import { CallRequestError } from '$lib/calls/client'
 import { ActiveCall } from './active-call.svelte'
 import { CallBrain } from './call-brain.svelte'
 import { CallChat } from './call-chat.svelte'
 import { CallTranscription } from './call-transcription.svelte'
 import CallView from './call-view.svelte'
-import { CallRequestError } from '$lib/calls/client'
 import { FakeRoom, fakeCall, fakeEnv, fakeToken } from './fake-room'
 
 /**

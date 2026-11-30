@@ -1,7 +1,7 @@
 import type { ActiveCall } from './active-call.svelte'
+import { problemOf, shownProblemOf, type LiveCallClient } from '$lib/calls/client'
 import type { ShownError } from '$lib/errors/agent-report'
 import { clipHasSpeechLevelSound, decodeClip } from '$lib/voice/clip-speech'
-import { problemOf, shownProblemOf, type LiveCallClient } from '$lib/calls/client'
 
 /**
  * Call transcripts, my side (direction agreed 2026-11-19, option A): this

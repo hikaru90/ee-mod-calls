@@ -1,6 +1,6 @@
-import { actsAsMember } from '$lib/kernel/principals'
 import type { Actor, CallDto, CallsService, ScheduleResult } from './service'
 import { z } from 'zod'
+import { actsAsMember } from '$lib/kernel/principals'
 import type { ToolContext, ToolDescriptor } from '$lib/kernel/types'
 import { MAX_CHAT_BODY } from './chat'
 import { CallsError } from './errors'

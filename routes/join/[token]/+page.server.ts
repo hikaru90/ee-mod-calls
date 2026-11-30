@@ -12,7 +12,7 @@ export const _deps = {
  * over, withdrawn (a plain page, nothing to join) or ok (name → preview →
  * join). The guest's call view comes along only while the link works.
  */
-export const load: PageServerLoad = async ({ params, setHeaders }) => {
+export const load = (async ({ params, setHeaders }) => {
   const { CallsError } = await import('../../../errors')
   setHeaders({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' })
   const service = await _deps.service()
@@ -24,4 +24,4 @@ export const load: PageServerLoad = async ({ params, setHeaders }) => {
     if (err instanceof CallsError && err.code === 'not_found') return { token: params.token, view: null, call: null }
     throw err
   }
-}
+}) satisfies PageServerLoad

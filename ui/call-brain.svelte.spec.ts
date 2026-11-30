@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
 import { page } from 'vitest/browser'
-import { FakeMediaRecorder, installVoiceDoubles } from '$lib/test/voice-doubles'
-import { ActiveCall } from './active-call.svelte'
-import BrainRecap from './brain-recap.svelte'
-import { CallBrain } from './call-brain.svelte'
-import CallView from './call-view.svelte'
 import {
   CallRequestError,
   type BrainAnswerDto,
@@ -13,6 +8,11 @@ import {
   type CallBrainDto,
   type CallDto,
 } from '$lib/calls/client'
+import { FakeMediaRecorder, installVoiceDoubles } from '$lib/test/voice-doubles'
+import { ActiveCall } from './active-call.svelte'
+import BrainRecap from './brain-recap.svelte'
+import { CallBrain } from './call-brain.svelte'
+import CallView from './call-view.svelte'
 import { FakeRoom, fakeCall, fakeEnv, fakeToken } from './fake-room'
 
 /**

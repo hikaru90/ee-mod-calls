@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { enterSends } from '$lib/components/keys/enter-sends'
   import type { CallChat } from './call-chat.svelte'
   import Send from '@lucide/svelte/icons/send'
   import X from '@lucide/svelte/icons/x'
   import { onDestroy, onMount, tick } from 'svelte'
   import ErrorNotice from '$lib/components/error-notice.svelte'
+  import { enterSends } from '$lib/components/keys/enter-sends'
   import { dictateInto } from '$lib/voice/dictation-insert'
   import VoiceDictation from '$lib/voice/voice-dictation.svelte'
 

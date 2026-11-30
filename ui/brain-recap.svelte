@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { BrainClient } from '$lib/calls/client'
+  import { shownProblemOf } from '$lib/calls/client'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
-  import { shownProblemOf } from '$lib/calls/client'
 
   /**
    * After a call, for whoever switched the Company Brain on: an offer, not a

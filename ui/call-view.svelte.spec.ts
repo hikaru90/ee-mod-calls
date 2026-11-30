@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
 import { page } from 'vitest/browser'
+import { CallRequestError, type CallDto, type CallTokenDto } from '$lib/calls/client'
+import { DEVICES_KEY } from '$lib/calls/devices'
+import { MEDIA_KEY } from '$lib/calls/media-settings'
 import { ActiveCall, type CallEnv } from './active-call.svelte'
 import { CallTranscription } from './call-transcription.svelte'
 import CallView from './call-view.svelte'
-import { CallRequestError, type CallDto, type CallTokenDto } from '$lib/calls/client'
-import { DEVICES_KEY } from '$lib/calls/devices'
 import { FakeRoom, fakeCall, fakeEnv, fakeToken, memoryStorage, remotePerson } from './fake-room'
-import { MEDIA_KEY } from '$lib/calls/media-settings'
 
 /** The live call as the call page holds it, over a fake room (no server). */
 function liveCall(

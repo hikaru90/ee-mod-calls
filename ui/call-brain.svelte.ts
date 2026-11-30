@@ -1,7 +1,7 @@
 import type { ActiveCall } from './active-call.svelte'
 import type { BrainAnswerDto, BrainClient, CallDto, SharedBrainAnswerDto } from '$lib/calls/client'
-import type { ShownError } from '$lib/errors/agent-report'
 import { shownProblemOf } from '$lib/calls/client'
+import type { ShownError } from '$lib/errors/agent-report'
 
 /**
  * The Company Brain in a call, my side (modules/calls/brain.ts): its switch

@@ -1,6 +1,5 @@
-import type { PageServerLoad } from '$lib/module-kit/types'
 import { redirect } from '@sveltejs/kit'
-import { CALLS_DEPENDENCY } from '$lib/calls/format'
+import type { PageServerLoad } from '$lib/module-kit/types'
 
 /**
  * /calls (plan/video-calls.md §3): my recent calls (who, when, how long,
@@ -9,9 +8,9 @@ import { CALLS_DEPENDENCY } from '$lib/calls/format'
  * "New meeting" (every member may start one — owner decision 6). Whether the
  * server has LiveKit is stated plainly (`notConfigured`), never hidden.
  */
-export const load: PageServerLoad = async ({ locals, depends }) => {
+export const load = (async ({ locals }) => {
   if (!locals.user) throw redirect(302, '/login')
-  depends(CALLS_DEPENDENCY)
+  // The page's invalidate(CALLS_DEPENDENCY) refreshes this island's page (the island host's invalidate).
   const { liveCallsService } = await import('../../live')
   const { CallsError, livekitConfig } = await import('../../index')
   const { dbMemberStore } = await import('$lib/server/members/db-store')
@@ -42,4 +41,4 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
       image: isAvatarSha(m.avatarSha256) ? avatarUrl(m.avatarSha256) : null,
     })),
   }
-}
+}) satisfies PageServerLoad

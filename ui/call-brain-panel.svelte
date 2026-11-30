@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { enterSends } from '$lib/components/keys/enter-sends'
   import type { CallBrain } from './call-brain.svelte'
   import Lock from '@lucide/svelte/icons/lock'
   import Send from '@lucide/svelte/icons/send'
   import Share2 from '@lucide/svelte/icons/share-2'
   import X from '@lucide/svelte/icons/x'
   import ErrorNotice from '$lib/components/error-notice.svelte'
+  import { enterSends } from '$lib/components/keys/enter-sends'
   import { dictateInto } from '$lib/voice/dictation-insert'
   import VoiceDictation from '$lib/voice/voice-dictation.svelte'
 

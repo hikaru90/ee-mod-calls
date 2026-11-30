@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ActiveCall } from './active-call.svelte'
-  import type { DeviceKind } from '$lib/calls/devices'
   import X from '@lucide/svelte/icons/x'
+  import type { DeviceKind } from '$lib/calls/devices'
   import { VIDEO_QUALITIES, VIDEO_QUALITY_LABEL, type VideoQuality } from '$lib/calls/media-settings'
 
   /**

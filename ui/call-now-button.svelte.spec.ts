@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
 import { page } from 'vitest/browser'
-import CallNowButton from './call-now-button.svelte'
 import { CallRequestError, type ScheduleResult } from '$lib/calls/client'
+import CallNowButton from './call-now-button.svelte'
 import { fakeCall } from './fake-room'
 
 const result = (): ScheduleResult => ({

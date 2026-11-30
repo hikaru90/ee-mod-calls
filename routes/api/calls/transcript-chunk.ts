@@ -1,8 +1,8 @@
 import type { TranscriptChunk } from '../../../service'
 import { error } from '@sveltejs/kit'
+import { readAudioUpload } from '$lib/server/llm/audio-upload'
 import { sttFormatFromMime } from '$lib/server/llm/stt-audio'
 import { MAX_CHUNK_BYTES } from '../../../transcript'
-import { readAudioUpload } from '$lib/server/llm/audio-upload'
 
 /** The header carrying how long the chunk lasts, in whole milliseconds (the server times the segment by it). */
 export const CHUNK_DURATION_HEADER = 'x-chunk-duration-ms'

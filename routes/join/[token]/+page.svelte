@@ -1,15 +1,16 @@
 <script lang="ts">
-  import type { PageData } from '$lib/module-kit/types'
+  import type { load } from './+page.server'
+  import { guestCallsClient, guestChatClient, type LiveCallClient } from '$lib/calls/client'
+  import type { PageProps } from '$lib/module-kit/types'
+  import { docTitle } from '$lib/shell/title'
+  import { TRANSCRIPT_CHUNK_MS } from '../../../transcript'
   import { browserActiveCall, type ActiveCall } from '../../../ui/active-call.svelte'
   import { CallChat } from '../../../ui/call-chat.svelte'
   import { browserCallTranscription } from '../../../ui/call-transcription.svelte'
-  import { guestCallsClient, guestChatClient, type LiveCallClient } from '$lib/calls/client'
   import GuestJoin from '../../../ui/guest-join.svelte'
-  import { docTitle } from '$lib/shell/title'
-  import { TRANSCRIPT_CHUNK_MS } from '../../../transcript'
 
   /** A guest's call link (proposal 844bab56): the page is GuestJoin over the guest routes. */
-  let { data }: { data: PageData } = $props()
+  let { data }: PageProps<typeof load> = $props()
 
   /** One guest client per join: the call and the transcription of the guest's microphone share it. */
   let client: LiveCallClient | null = null

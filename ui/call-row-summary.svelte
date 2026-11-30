@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { BrainClient } from '$lib/calls/client'
   import Sparkles from '@lucide/svelte/icons/sparkles'
+  import type { BrainClient } from '$lib/calls/client'
+  import { shownProblemOf } from '$lib/calls/client'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
-  import { shownProblemOf } from '$lib/calls/client'
 
   /**
    * A /calls row's summary (wish 397dfda6): for whoever switched the Company

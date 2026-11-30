@@ -1,6 +1,6 @@
 import type { CallChatMessageDto, ChatClient } from '$lib/calls/client'
-import type { ShownError } from '$lib/errors/agent-report'
 import { shownProblemOf } from '$lib/calls/client'
+import type { ShownError } from '$lib/errors/agent-report'
 
 /**
  * The chat of the call I am in (proposal bb05b451), a member's or a guest's

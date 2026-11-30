@@ -1,12 +1,12 @@
 <script lang="ts">
-  import type { CallDto, CallsClient, ScheduleResult } from '$lib/calls/client'
   import Copy from '@lucide/svelte/icons/copy'
+  import type { CallDto, CallsClient, ScheduleResult } from '$lib/calls/client'
+  import { shownProblemOf } from '$lib/calls/client'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import type { ShownError } from '$lib/errors/agent-report'
-  import { shownProblemOf } from '$lib/calls/client'
 
   /**
    * The host's view of a meeting's guests (proposal 844bab56): who was

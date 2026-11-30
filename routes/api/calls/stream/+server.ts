@@ -1,5 +1,5 @@
-import type { RequestHandler } from '$lib/module-kit/types'
 import { json } from '@sveltejs/kit'
+import type { RequestHandler } from '$lib/module-kit/types'
 import { callsStreamResponse } from '../../../../hub'
 
 /** Overridable in tests. */

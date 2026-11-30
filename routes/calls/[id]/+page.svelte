@@ -1,23 +1,24 @@
 <script lang="ts">
-  import type { PageData } from '$lib/module-kit/types'
+  import type { load } from './+page.server'
   import X from '@lucide/svelte/icons/x'
   import { onDestroy, onMount } from 'svelte'
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation'
   import { resolve } from '$app/paths'
+  import { browserPresenceChannel, CallPresence } from '$lib/calls/call-presence.svelte'
+  import { callTabName, leaveDecision, openCallTab } from '$lib/calls/call-tab'
+  import { brainClient, callsClient, chatClient, shownProblemOf } from '$lib/calls/client'
+  import { getLiveCalls } from '$lib/calls/live-calls.svelte'
+  import ErrorNotice from '$lib/components/error-notice.svelte'
+  import type { ShownError } from '$lib/errors/agent-report'
+  import type { PageProps } from '$lib/module-kit/types'
+  import { docTitle } from '$lib/shell/title'
+  import { TRANSCRIPT_CHUNK_MS } from '../../../transcript'
   import { browserActiveCall } from '../../../ui/active-call.svelte'
   import { CallBrain } from '../../../ui/call-brain.svelte'
   import { CallChat } from '../../../ui/call-chat.svelte'
-  import { browserPresenceChannel, CallPresence } from '$lib/calls/call-presence.svelte'
-  import { callTabName, leaveDecision, openCallTab } from '$lib/calls/call-tab'
   import { browserCallTranscription } from '../../../ui/call-transcription.svelte'
   import CallView from '../../../ui/call-view.svelte'
-  import { brainClient, callsClient, chatClient, shownProblemOf } from '$lib/calls/client'
-  import { getLiveCalls } from '$lib/calls/live-calls.svelte'
   import { recapImportHref } from '../../../ui/recap-import'
-  import ErrorNotice from '$lib/components/error-notice.svelte'
-  import type { ShownError } from '$lib/errors/agent-report'
-  import { docTitle } from '$lib/shell/title'
-  import { TRANSCRIPT_CHUNK_MS } from '../../../transcript'
 
   /**
    * The call page is a call's own tab (call-tab.ts; owner, 2026-11-16: "a
@@ -41,7 +42,7 @@
    * (re)connect snapshot included — it reads on from its cursor, so a line
    * the stream missed still arrives.
    */
-  let { data }: { data: PageData } = $props()
+  let { data }: PageProps<typeof load> = $props()
 
   // Which call this browser is in, across its tabs: a BroadcastChannel (call-presence.svelte.ts), so this
   // island's own listener sees the same as the nucleus layout's; connected on mount, closed on destroy.
@@ -181,7 +182,7 @@
         : null}
       brainRecap={brainApi}
       recapImportHref={data.shell?.assistant === true ? recapImportHref('/', data.call) : null}
-      transcriptHref={resolve('/(nucleus)/calls/[id]/transcript', { id: data.call.id })}
+      transcriptHref={`${resolve('/calls')}/${encodeURIComponent(data.call.id)}/transcript`}
     />
   {/key}
 </div>

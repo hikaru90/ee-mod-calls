@@ -2,13 +2,13 @@
   import Check from '@lucide/svelte/icons/check'
   import Copy from '@lucide/svelte/icons/copy'
   import X from '@lucide/svelte/icons/x'
+  import { shownProblemOf, type ScheduleCall, type ScheduleResult } from '$lib/calls/client'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import UserAvatar from '$lib/components/user-avatar.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
-  import { shownProblemOf, type ScheduleCall, type ScheduleResult } from '$lib/calls/client'
 
   /**
    * New call (Contribute proposal 844bab56). The default way is our own call

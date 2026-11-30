@@ -1,12 +1,12 @@
-import type { PageServerLoad } from '$lib/module-kit/types'
 import { error, redirect } from '@sveltejs/kit'
+import type { PageServerLoad } from '$lib/module-kit/types'
 
 /**
  * /calls/[id]/transcript: a call's transcript, merged by time — for people
  * who were in the call (the Calls service decides: a call I may not see is
  * "not found"; one I may see but never joined is refused).
  */
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load = (async ({ locals, params }) => {
   if (!locals.user) throw redirect(302, '/login')
   const { liveCallsService } = await import('../../../../live')
   const { CallsError } = await import('../../../../index')
@@ -17,4 +17,4 @@ export const load: PageServerLoad = async ({ locals, params }) => {
     if (err instanceof CallsError && err.code === 'forbidden') throw error(403, err.message)
     throw err
   }
-}
+}) satisfies PageServerLoad

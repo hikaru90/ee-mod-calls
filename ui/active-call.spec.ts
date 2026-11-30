@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ActiveCall, type CallEnv } from './active-call.svelte'
 import { CallRequestError } from '$lib/calls/client'
 import { DEVICES_KEY } from '$lib/calls/devices'
+import { ActiveCall, type CallEnv } from './active-call.svelte'
 import { FakeRoom, fakeCall, fakeEnv, fakeToken, memoryStorage, remotePerson } from './fake-room'
 
 function setup(

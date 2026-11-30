@@ -1,7 +1,7 @@
-import type { CallChatMessageDto, CallChatPage, ChatClient } from '$lib/calls/client'
 import { describe, expect, it, vi } from 'vitest'
-import { CallChat } from './call-chat.svelte'
+import type { CallChatMessageDto, CallChatPage, ChatClient } from '$lib/calls/client'
 import { CallRequestError } from '$lib/calls/client'
+import { CallChat } from './call-chat.svelte'
 
 const line = (seq: number, authorId: string, body: string): CallChatMessageDto => ({
   seq,

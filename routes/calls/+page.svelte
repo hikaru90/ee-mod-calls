@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PageData } from '$lib/module-kit/types'
+  import type { load } from './+page.server'
   import CalendarClock from '@lucide/svelte/icons/calendar-clock'
   import ExternalLink from '@lucide/svelte/icons/external-link'
   import FileText from '@lucide/svelte/icons/file-text'
@@ -12,9 +12,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { invalidate } from '$app/navigation'
   import { resolve } from '$app/paths'
-  import CallNowButton from '../../ui/call-now-button.svelte'
   import { browserPresenceChannel, CallPresence } from '$lib/calls/call-presence.svelte'
-  import CallRowSummary from '../../ui/call-row-summary.svelte'
   import { openCallTab, reserveCallTab } from '$lib/calls/call-tab'
   import {
     CallRequestError,
@@ -28,8 +26,6 @@
   } from '$lib/calls/client'
   import { CALLS_DEPENDENCY, historyOf } from '$lib/calls/format'
   import { getLiveCalls } from '$lib/calls/live-calls.svelte'
-  import MeetingGuests from '../../ui/meeting-guests.svelte'
-  import NewCallForm from '../../ui/new-call-form.svelte'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import PageFrame from '$lib/components/page/page-frame.svelte'
   import PageHeader from '$lib/components/page/page-header.svelte'
@@ -37,7 +33,12 @@
   import * as Dialog from '$lib/components/ui/dialog'
   import UserAvatar from '$lib/components/user-avatar.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
+  import type { PageProps } from '$lib/module-kit/types'
   import { docTitle } from '$lib/shell/title'
+  import CallNowButton from '../../ui/call-now-button.svelte'
+  import CallRowSummary from '../../ui/call-row-summary.svelte'
+  import MeetingGuests from '../../ui/meeting-guests.svelte'
+  import NewCallForm from '../../ui/new-call-form.svelte'
 
   /**
    * /calls (plan/video-calls.md §3): live calls to join or rejoin (from the
@@ -47,7 +48,7 @@
    * (call-tab.ts); a call on another provider opens that provider's link.
    * The host manages guests (withdraw a link, invite more) from the call's row.
    */
-  let { data }: { data: PageData } = $props()
+  let { data }: PageProps<typeof load> = $props()
 
   const liveCalls = getLiveCalls()
   // Which call this browser is in, across its tabs: a BroadcastChannel (call-presence.svelte.ts), so this
@@ -414,12 +415,14 @@
               {/each}
             </span>
             {#if data.transcripts[c.id]}
+              <!-- eslint-disable svelte/no-navigation-without-resolve -- resolve('/calls') plus the call's id (a module page, not a core route id) -->
               <a
-                href={resolve('/(nucleus)/calls/[id]/transcript', { id: c.id })}
+                href={`${resolve('/calls')}/${encodeURIComponent(c.id)}/transcript`}
                 class="inline-flex shrink-0 items-center gap-1 rounded-full bg-foreground/[0.06] px-2.5 py-1 text-xs font-medium hover:bg-foreground/[0.1]"
                 data-testid="calls-transcript-link"
                 ><FileText class="size-3.5" aria-hidden="true" />Transcript</a
               >
+              <!-- eslint-enable svelte/no-navigation-without-resolve -->
             {/if}
             {#if c.id in data.summaries}
               <div class="basis-full pl-11">

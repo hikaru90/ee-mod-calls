@@ -1,10 +1,10 @@
 <script lang="ts">
   import LoaderCircle from '@lucide/svelte/icons/loader-circle'
   import Zap from '@lucide/svelte/icons/zap'
+  import { shownProblemOf, type ScheduleCall, type ScheduleResult } from '$lib/calls/client'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import { Button } from '$lib/components/ui/button'
   import type { ShownError } from '$lib/errors/agent-report'
-  import { shownProblemOf, type ScheduleCall, type ScheduleResult } from '$lib/calls/client'
 
   /**
    * "Call now" on /calls: one click starts an instant call of our own and
