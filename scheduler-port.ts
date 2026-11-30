@@ -1,0 +1,48 @@
+import type { CallsScheduler } from '$lib/ports/calls'
+
+/**
+ * The `calls.scheduler` port Calls gives Calendar (plan/calendar.md K3, plan/phase-module-releases.md
+ * §11): a call on an event is booked through Calls' own schedule (the same service call as
+ * calls.schedule and the New call dialog, as the same person), and a linked call must be one the
+ * person is in. Calls provides it from official.ts (ports()).
+ * A Calls refusal (CallsError) comes back as its code and sentence; Calendar shows it.
+ */
+export function callsSchedulerPort(): CallsScheduler {
+  const service = async () => (await import('./live')).liveCallsService()
+  return {
+    async book(userId, input) {
+      const calls = await service()
+      const { CallsError } = await import('./errors')
+      try {
+        const out = await calls.schedule(
+          { kind: 'user', userId },
+          {
+            userIds: input.memberIds,
+            guests: input.guests.length > 0 ? input.guests : undefined,
+            title: input.title,
+            startsAt: input.startsAt,
+            durationMinutes: input.durationMinutes,
+            externalUrl: input.externalUrl,
+            timeZone: input.timeZone,
+          },
+        )
+        return { ok: true, callId: out.call.id, invited: out.invitations.length }
+      } catch (err) {
+        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.message }
+        throw err
+      }
+    },
+    async canJoin(userId, callId) {
+      const calls = await service()
+      const { CallsError } = await import('./errors')
+      try {
+        await calls.get(userId, callId)
+        return true
+      } catch (err) {
+        if (err instanceof CallsError && (err.code === 'not_found' || err.code === 'forbidden'))
+          return false
+        throw err
+      }
+    },
+  }
+}

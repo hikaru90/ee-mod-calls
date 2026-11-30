@@ -157,3 +157,40 @@ export function callsHub(ports: CallsPorts): Promise<CallsHub> {
   })
   return hubPromise
 }
+
+// ─── Calls ↔ Messages (plan/video-calls.md §2, plan/phase-module-releases.md §11) ──────────────
+// Messages answers who may be in a DM/channel call and takes the call line when it is over, through
+// its ports `messages.call-contexts` and `messages.call-log`, looked up on every use (never cached):
+// a Messages that is switched off or not loaded fails loud (`port_unavailable`).
+
+export const MESSAGES_CALL_CONTEXTS_PORT = 'messages.call-contexts'
+export const MESSAGES_CALL_LOG_PORT = 'messages.call-log'
+
+/** Calls' conversation ports over Messages' ports, resolved at call time. */
+export function messagesCallsPorts(get: <T>(name: string) => Promise<T>): CallsPorts {
+  const contexts = () => get<CallContextPort>(MESSAGES_CALL_CONTEXTS_PORT)
+  return {
+    contexts: {
+      open: async (actorId, kind, contextId) => (await contexts()).open(actorId, kind, contextId),
+      isMember: async (userId, kind, contextId) => (await contexts()).isMember(userId, kind, contextId),
+    },
+    log: {
+      callEnded: async (ended) => (await get<CallLogPort>(MESSAGES_CALL_LOG_PORT)).callEnded(ended),
+    },
+  }
+}
+
+const livePorts = async (): Promise<CallsPorts> => {
+  const { getPort } = await import('$lib/module-host/ports')
+  return messagesCallsPorts(getPort)
+}
+
+/** This process's Calls service, its conversations answered by Messages' ports. */
+export async function liveCallsService(): Promise<CallsService> {
+  return callsService(await livePorts())
+}
+
+/** This process's Calls hub (LISTEN ee_calls). */
+export async function liveCallsHub(): Promise<CallsHub> {
+  return callsHub(await livePorts())
+}

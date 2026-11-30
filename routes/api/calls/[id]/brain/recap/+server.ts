@@ -1,0 +1,13 @@
+import type { RequestHandler } from '$lib/module-kit/types'
+import { callsRoute } from '../../../calls-route'
+
+/** Overridable in tests. */
+export const _deps = {
+  service: async () => (await import('../../../../../../live')).liveCallsService(),
+}
+
+/** POST: after the call, a recap of what the Company Brain heard — for whoever switched it on, generated on this request, posted nowhere. */
+export const POST: RequestHandler = ({ locals, params }) =>
+  callsRoute('Writing the Company Brain recap of a call', locals.user, _deps.service, (userId, s) =>
+    s.brainRecap(userId, params.id),
+  )

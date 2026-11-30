@@ -1,0 +1,13 @@
+import type { RequestHandler } from '$lib/module-kit/types'
+import { callsRoute } from '../../calls-route'
+
+/** Overridable in tests. */
+export const _deps = {
+  service: async () => (await import('../../../../../live')).liveCallsService(),
+}
+
+/** Leave the call (the caller hanging up a call that is still ringing cancels it: missed). */
+export const POST: RequestHandler = ({ locals, params }) =>
+  callsRoute('Hanging up a call', locals.user, _deps.service, async (userId, s) => ({
+    call: await s.hangup(userId, params.id),
+  }))

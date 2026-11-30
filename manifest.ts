@@ -42,8 +42,11 @@ export const callsManifest: ModuleManifest = {
   version: '0.1.0',
   description:
     'Video calls for direct messages, channels and meetings, on the company’s own LiveKit server.',
-  // DM and channel calls ring the people of a Messages conversation (callContextsFromMessages).
+  // DM and channel calls ring the people of a Messages conversation (Messages' ports
+  // messages.call-contexts and messages.call-log).
   requires: ['messages'],
   tools: [...CALLS_TOOL_NAMES],
+  // Ringing, inviting, removing a guest and the Brain wait on the company's approval mode.
+  approvalGated: [...CALLS_WRITE_TOOLS],
   permissions: { roles: ['admin', 'agent'] },
 }
