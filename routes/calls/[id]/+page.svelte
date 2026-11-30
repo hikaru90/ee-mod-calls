@@ -4,6 +4,8 @@
   import { onDestroy, onMount } from 'svelte'
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation'
   import { resolve } from '$app/paths'
+  // The core shell's data (the Assistant switch) is page.data in an island; `data` is the module's own.
+  import { page } from '$app/state'
   import { browserPresenceChannel, CallPresence } from '$lib/calls/call-presence.svelte'
   import { callTabName, leaveDecision, openCallTab } from '$lib/calls/call-tab'
   import { brainClient, callsClient, chatClient, shownProblemOf } from '$lib/calls/client'
@@ -181,7 +183,7 @@
         ? client
         : null}
       brainRecap={brainApi}
-      recapImportHref={data.shell?.assistant === true ? recapImportHref('/', data.call) : null}
+      recapImportHref={(page.data.shell as { assistant?: boolean } | undefined)?.assistant === true ? recapImportHref('/', data.call) : null}
       transcriptHref={`${resolve('/calls')}/${encodeURIComponent(data.call.id)}/transcript`}
     />
   {/key}

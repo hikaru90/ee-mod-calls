@@ -2,6 +2,8 @@
   import type { load } from './+page.server'
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import { resolve } from '$app/paths'
+  // The core shell's data (the Assistant switch) is page.data in an island; `data` is the module's own.
+  import { page } from '$app/state'
   import { brainClient } from '$lib/calls/client'
   import { readingTurns } from '$lib/calls/format'
   import PageFrame from '$lib/components/page/page-frame.svelte'
@@ -78,7 +80,7 @@
       <BrainRecap
         callId={data.call.id}
         client={brainApi}
-        importHref={data.shell?.assistant === true ? recapImportHref('', data.call) : null}
+        importHref={(page.data.shell as { assistant?: boolean } | undefined)?.assistant === true ? recapImportHref('', data.call) : null}
       />
     {/if}
     {#if turns.length === 0}
