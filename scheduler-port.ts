@@ -32,6 +32,17 @@ export function callsSchedulerPort(): CallsScheduler {
         throw err
       }
     },
+    async inviteGuests(userId, callId, input) {
+      const calls = await service()
+      const { CallsError } = await import('./errors')
+      try {
+        const out = await calls.inviteGuests(userId, callId, { guests: input.guests, timeZone: input.timeZone })
+        return { ok: true, invited: out.invitations.length }
+      } catch (err) {
+        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.message }
+        throw err
+      }
+    },
     async canJoin(userId, callId) {
       const calls = await service()
       const { CallsError } = await import('./errors')
