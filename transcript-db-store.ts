@@ -28,5 +28,12 @@ export function dbTranscriptStore(db: AppDatabase): TranscriptStore {
         .groupBy(callTranscriptSegments.callId)
       return new Map(rows.map((r) => [r.callId, Number(r.n)]))
     },
+    async deleteForCall(callId) {
+      const rows = await db
+        .delete(callTranscriptSegments)
+        .where(eq(callTranscriptSegments.callId, callId))
+        .returning({ seq: callTranscriptSegments.seq })
+      return rows.length
+    },
   }
 }

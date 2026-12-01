@@ -228,6 +228,8 @@
             {view.hostName} withdrew your invitation to
             <strong class="text-foreground">{view.title}</strong>.
           </p>
+        {:else if view.onNow}
+          <p>The call is on now.</p>
         {:else}
           <p>
             {dayFmt.format(new Date(view.scheduledStart))} – {timeFmt.format(

@@ -67,6 +67,7 @@ describe('transcribing a chunk of my microphone', () => {
     await f.service.setTranscription('ann', id, false)
     expect(await rejection(f.service.transcribeChunk('ann', id, audio()))).toBe('conflict')
     await f.service.end(f.user('ann'), id)
+    f.clock.tick(31 * 60_000) // a chunk recorded in the call is still taken up to 30 min after it ended
     expect(await rejection(f.service.transcribeChunk('ben', id, audio()))).toBe('conflict')
     expect(f.speech.calls).toEqual([])
   })
@@ -185,6 +186,91 @@ describe('reading the transcript', () => {
     const cats = await f.service.list(f.user('cat'))
     expect(cats.map((c) => c.id)).toEqual([other.id])
     expect(await f.service.transcriptCounts('cat', cats)).toEqual({})
+  })
+})
+
+describe('the call-wide transcription switch (wish b9b5527f)', () => {
+  it('anyone in the call turns it off for the whole call: no microphone is transcribed, everyone sees who did', async () => {
+    const { f, id } = await liveDm()
+    const off = await f.service.setCallTranscription('ben', id, false)
+    expect(off.transcriptionOff).toEqual({ by: 'ben', byName: 'Ben Example' })
+    expect((await f.service.get('ann', id)).transcriptionOff).toEqual({ by: 'ben', byName: 'Ben Example' })
+    expect(await rejection(f.service.transcribeChunk('ann', id, audio()))).toBe('conflict')
+    expect(await rejection(f.service.transcribeChunk('ben', id, audio()))).toBe('conflict')
+    expect(f.speech.calls).toEqual([])
+    // each person's own switch is untouched; back on, their switches decide again
+    expect(off.participants.every((p) => p.transcribing)).toBe(true)
+    const on = await f.service.setCallTranscription('ann', id, true)
+    expect(on.transcriptionOff).toBeNull()
+    f.speech.next('wieder da')
+    expect((await f.service.transcribeChunk('ann', id, audio())).segment?.text).toBe('wieder da')
+  })
+
+  it('only people in the live call; a guest may switch it too', async () => {
+    const { f, id } = await liveDm()
+    expect(await rejection(f.service.setCallTranscription('cat', id, false))).toBe('not_found')
+    expect(await rejection(f.service.setCallTranscription('ann', id, 'no' as unknown as boolean))).toBe('invalid')
+    const out = await f.service.inviteGuests('ann', id, { guests: ['kunde@example.org'], timeZone: 'UTC' })
+    const token = decodeURIComponent(out.invitations[0]!.url.split('/join/')[1]!)
+    await f.service.guestJoin(token, 'Kim Kunde')
+    const off = await f.service.guestSetCallTranscription(token, false)
+    expect(off.transcriptionOff).toEqual({ by: guestIdentity(out.call.guests[0]!.id), byName: 'Kim Kunde' })
+    await f.service.end(f.user('ann'), id)
+    expect(await rejection(f.service.setCallTranscription('ann', id, true))).toBe('conflict')
+  })
+})
+
+describe('deleting a call transcript (wish 872c5e3e)', () => {
+  it('after the call, anyone who was in it deletes its transcript for everyone; the chat stays', async () => {
+    const { f, id } = await liveDm()
+    f.speech.next('eins')
+    await f.service.transcribeChunk('ann', id, audio())
+    await f.service.postChat('ben', id, 'ein Link')
+    expect(await rejection(f.service.deleteTranscript('ann', id))).toBe('conflict') // still live
+    await f.service.end(f.user('ann'), id)
+    expect(await rejection(f.service.deleteTranscript('cat', id))).toBe('not_found')
+    expect(await f.service.deleteTranscript('ben', id)).toEqual({ deleted: 1 })
+    const read = await f.service.transcript('ann', id)
+    expect(read.segments).toEqual([])
+    expect(read.chat.map((c) => c.body)).toEqual(['ein Link'])
+  })
+
+  it('someone who could see the call but never joined it may not', async () => {
+    const f = fixture()
+    const call = await f.service.start(f.user('ann'), { contextKind: 'channel', contextId: 'ch-general' })
+    await f.service.accept('ben', call.id)
+    await f.service.applyWebhook({ kind: 'participant_joined', room: `ee-call-${call.id}`, identity: 'ann' })
+    await f.service.applyWebhook({ kind: 'participant_joined', room: `ee-call-${call.id}`, identity: 'ben' })
+    await f.service.end(f.user('ann'), call.id)
+    expect(await rejection(f.service.deleteTranscript('cat', call.id))).toBe('forbidden')
+  })
+})
+
+describe('a chunk sent again later (wish 671fb8e9: a failed chunk stays retryable)', () => {
+  it('keeps its place: ageMs (how long ago it ended, by the browser) moves it back on the server clock', async () => {
+    const { f, id } = await liveDm()
+    f.clock.tick(120_000)
+    f.speech.next('später gesendet')
+    const received = f.clock.now()
+    const out = await f.service.transcribeChunk('ann', id, { ...audio(), ageMs: 90_000 })
+    expect(out.segment).toMatchObject({
+      endedAt: new Date(received.getTime() - 90_000).toISOString(),
+      startedAt: new Date(received.getTime() - 120_000).toISOString(),
+    })
+    expect(await rejection(f.service.transcribeChunk('ann', id, { ...audio(), ageMs: -1 }))).toBe('invalid')
+  })
+
+  it('a chunk recorded before the call ended is still taken shortly after it ended', async () => {
+    const { f, id } = await liveDm()
+    f.clock.tick(60_000)
+    await f.service.end(f.user('ann'), id)
+    f.clock.tick(20_000)
+    f.speech.next('kurz vor Schluss')
+    expect((await f.service.transcribeChunk('ann', id, { ...audio(), ageMs: 25_000 })).segment?.text).toBe('kurz vor Schluss')
+    // recorded only after the end, or sent long after: over
+    expect(await rejection(f.service.transcribeChunk('ann', id, { ...audio(), durationMs: 10_000, ageMs: 0 }))).toBe('conflict')
+    f.clock.tick(31 * 60_000)
+    expect(await rejection(f.service.transcribeChunk('ann', id, { ...audio(), ageMs: 31 * 60_000 + 25_000 }))).toBe('conflict')
   })
 })
 

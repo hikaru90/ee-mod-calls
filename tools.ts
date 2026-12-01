@@ -228,7 +228,7 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       name: 'calls.invite_guests',
       module: CALLS_MODULE_ID,
       summary:
-        'Invite more guests by email to a booked meeting you set up (an address already invited is skipped). Each gets a personal link.',
+        'Invite guests by email into a call: a booked meeting you set up, or any live call you are in (a 1:1/DM, a channel, an instant call — they join it now). An address already invited is skipped. Each gets a personal link.',
       auditClass: 'external',
       approvalRisk: 'external',
       activity: (input: z.infer<typeof inviteInput>, output: unknown) =>
@@ -247,7 +247,7 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       name: 'calls.remove_guest',
       module: CALLS_MODULE_ID,
       summary:
-        'Take back a guest’s link to a meeting you set up; a guest in the call is removed from it.',
+        'Take back a guest’s link to a call you set up or invited them to; a guest in the call is removed from it.',
       auditClass: 'mutate',
       approvalRisk: 'internal',
       activity: (input: z.infer<typeof removeGuestInput>) =>
@@ -274,6 +274,35 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
         const i = brainInput.parse(input)
         return { call: await (await service()).setBrain(personOf(ctx), i.call_id, i.on) }
       },
+    },
+    {
+      name: 'calls.transcription_set',
+      module: CALLS_MODULE_ID,
+      summary:
+        'Turn the transcription of a whole live call you are in off (no microphone in it is transcribed, whatever each person’s own switch says) or back on. Everyone in the call sees it is off and who turned it off.',
+      auditClass: 'mutate',
+      approvalRisk: 'internal',
+      activity: (input: z.infer<typeof brainInput>) =>
+        `Turned the transcription of call ${input.call_id} ${input.on ? 'on' : 'off'}`,
+      inputSchema: brainInput,
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx, input) => {
+        const i = brainInput.parse(input)
+        return { call: await (await service()).setCallTranscription(personOf(ctx), i.call_id, i.on) }
+      },
+    },
+    {
+      name: 'calls.transcript_delete',
+      module: CALLS_MODULE_ID,
+      summary:
+        'Delete the transcript of a call that is over, for everyone (only someone who was in the call may). What was said is gone; the call’s chat stays.',
+      auditClass: 'mutate',
+      approvalRisk: 'destructive',
+      activity: (input: z.infer<typeof callInput>) => `Deleted the transcript of call ${input.call_id}`,
+      inputSchema: callInput,
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx, input) =>
+        (await service()).deleteTranscript(personOf(ctx), callInput.parse(input).call_id),
     },
     {
       name: 'calls.brain_share_answer',

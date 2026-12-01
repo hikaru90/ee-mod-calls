@@ -9,6 +9,8 @@ export const CALLS_WRITE_TOOLS = [
   'calls.invite_guests',
   'calls.remove_guest',
   'calls.brain_set',
+  'calls.transcription_set',
+  'calls.transcript_delete',
   'calls.brain_share_answer',
 ] as const
 
@@ -20,6 +22,8 @@ export const CALLS_TOOL_NAMES = [
   'calls.invite_guests',
   'calls.remove_guest',
   'calls.brain_set',
+  'calls.transcription_set',
+  'calls.transcript_delete',
   'calls.brain_share_answer',
   'calls.brain_recap',
   'calls.chat_post',

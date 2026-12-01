@@ -218,10 +218,38 @@ describe('the guest link', () => {
     expect(more.call.guests.map((g) => g.email)).toEqual(['kunde@example.org', 'partner@example.org'])
   })
 
-  it('guests cannot be added to a DM call', async () => {
+  it('a 1:1 (DM) call: either person in it invites a guest, who joins the live call (wish 698d3cd3)', async () => {
     const f = fixture()
     const call = await f.service.start(f.user('ann'), { contextKind: 'dm', contextId: 'dm-ann-ben' })
-    await expect(f.service.inviteGuests('ann', call.id, { guests: ['x@example.org'], timeZone: 'UTC' })).rejects.toMatchObject({ code: 'invalid' })
+    await f.service.accept('ben', call.id)
+    await f.service.applyWebhook({ kind: 'participant_joined', room: `ee-call-${call.id}`, identity: 'ann' })
+    await f.service.applyWebhook({ kind: 'participant_joined', room: `ee-call-${call.id}`, identity: 'ben' })
+    const out = await f.service.inviteGuests('ben', call.id, { guests: ['kunde@example.org'], timeZone: 'UTC' })
+    expect(out.invitations).toHaveLength(1)
+    expect(out.call.guests.map((g) => g.email)).toEqual(['kunde@example.org'])
+    expect(f.mail.sent[0]!.text).toContain('on now')
+    const token = tokenOf(out.invitations[0]!.url)
+    const view = await f.service.guestView(token)
+    expect(view).toMatchObject({ status: 'ok', onNow: true })
+    const joined = await f.service.guestJoin(token, 'Ony')
+    expect(joined.token.room).toBe(`ee-call-${call.id}`)
+    await f.service.applyWebhook({ kind: 'participant_joined', room: joined.token.room, identity: joined.identity })
+    expect((await f.service.get('ann', call.id)).state).toBe('active')
+    // whoever invited the guest (or the host) may take the link back; the third person may not invite
+    await expect(f.service.inviteGuests('cat', call.id, { guests: ['x@example.org'], timeZone: 'UTC' })).rejects.toMatchObject({ code: 'not_found' })
+    const after = await f.service.revokeGuest('ben', call.id, out.call.guests[0]!.id)
+    expect(after.guests[0]).toMatchObject({ revoked: true })
+  })
+
+  it('a guest link to a 1:1 call stops working when the call is over', async () => {
+    const f = fixture()
+    const call = await f.service.start(f.user('ann'), { contextKind: 'dm', contextId: 'dm-ann-ben' })
+    await f.service.accept('ben', call.id)
+    const out = await f.service.inviteGuests('ann', call.id, { guests: ['kunde@example.org'], timeZone: 'UTC' })
+    await f.service.hangup('ann', call.id)
+    await f.service.hangup('ben', call.id)
+    const token = tokenOf(out.invitations[0]!.url)
+    expect((await f.service.guestView(token)).status).toBe('over')
   })
 
   it('the sweep ends a window that closed with nobody in it', async () => {

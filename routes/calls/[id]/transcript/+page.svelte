@@ -1,13 +1,16 @@
 <script lang="ts">
   import type { load } from './+page.server'
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
+  import { invalidateAll } from '$app/navigation'
   import { resolve } from '$app/paths'
   // The core shell's data (the Assistant switch) is page.data in an island; `data` is the module's own.
   import { page } from '$app/state'
-  import { brainClient } from '$lib/calls/client'
+  import { brainClient, callsClient, shownProblemOf } from '$lib/calls/client'
   import { readingTurns } from '$lib/calls/format'
+  import ErrorNotice from '$lib/components/error-notice.svelte'
   import PageFrame from '$lib/components/page/page-frame.svelte'
   import PageHeader from '$lib/components/page/page-header.svelte'
+  import type { ShownError } from '$lib/errors/agent-report'
   import type { PageProps } from '$lib/module-kit/types'
   import { docTitle } from '$lib/shell/title'
   import BrainRecap from '../../../../ui/brain-recap.svelte'
@@ -38,6 +41,25 @@
   /** Over, and I switched the Company Brain on in it: the recap is offered (generated only on my click). */
   const recapOffered = $derived(!live && data.call.brain.turnedOnBy.includes(data.me))
   const brainApi = brainClient()
+
+  /** Delete the transcript (wish 872c5e3e; calls.transcript_delete): after the call, for everyone; asks once first. */
+  const calls = callsClient()
+  let confirmingDelete = $state(false)
+  let deleting = $state(false)
+  let deleteError = $state<ShownError | null>(null)
+  async function deleteTranscript() {
+    deleting = true
+    deleteError = null
+    try {
+      await calls.deleteTranscript(data.call.id)
+      confirmingDelete = false
+      await invalidateAll()
+    } catch (err) {
+      deleteError = shownProblemOf(err, 'The transcript was not deleted: ')
+    } finally {
+      deleting = false
+    }
+  }
 </script>
 
 {#snippet chatImage(t: (typeof turns)[number])}
@@ -75,6 +97,36 @@
       <p class="text-sm text-muted-foreground" role="status" data-testid="call-transcript-live">
         The call is still going: what is said and written now appears here when you reload.
       </p>
+    {/if}
+    {#if !live && data.segments.length > 0}
+      <div class="flex flex-wrap items-center gap-2 text-sm" data-testid="call-transcript-delete">
+        {#if confirmingDelete}
+          <span>Delete what was said in this call, for everyone who was in it? The chat stays.</span>
+          <button
+            type="button"
+            class="rounded-md bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50"
+            disabled={deleting}
+            data-testid="call-transcript-delete-confirm"
+            onclick={deleteTranscript}>Delete transcript</button
+          >
+          <button
+            type="button"
+            class="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
+            disabled={deleting}
+            onclick={() => (confirmingDelete = false)}>Cancel</button
+          >
+        {:else}
+          <button
+            type="button"
+            class="rounded-md border px-3 py-1.5 text-muted-foreground hover:text-foreground"
+            data-testid="call-transcript-delete-start"
+            onclick={() => (confirmingDelete = true)}>Delete transcript…</button
+          >
+        {/if}
+      </div>
+      {#if deleteError}
+        <ErrorNotice error={deleteError.error} agent={deleteError.agent} attempted="Deleting a call transcript" />
+      {/if}
     {/if}
     {#if recapOffered}
       <BrainRecap

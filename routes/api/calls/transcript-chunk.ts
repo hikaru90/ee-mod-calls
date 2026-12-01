@@ -6,6 +6,8 @@ import { MAX_CHUNK_BYTES } from '../../../transcript'
 
 /** The header carrying how long the chunk lasts, in whole milliseconds (the server times the segment by it). */
 export const CHUNK_DURATION_HEADER = 'x-chunk-duration-ms'
+/** Optional: how long ago the recording ended, in whole ms by the browser's clock (a chunk sent again after a failure). */
+export const CHUNK_AGE_HEADER = 'x-chunk-age-ms'
 
 /**
  * One transcript chunk from the request (call transcripts): the raw audio
@@ -17,8 +19,10 @@ export const CHUNK_DURATION_HEADER = 'x-chunk-duration-ms'
 export async function readTranscriptChunk(request: Request): Promise<TranscriptChunk> {
   const raw = request.headers.get(CHUNK_DURATION_HEADER)?.trim() ?? ''
   if (!/^\d{1,9}$/.test(raw)) error(400, `${CHUNK_DURATION_HEADER} must be the chunk's length in milliseconds`)
+  const rawAge = request.headers.get(CHUNK_AGE_HEADER)?.trim()
+  if (rawAge !== undefined && !/^\d{1,9}$/.test(rawAge)) error(400, `${CHUNK_AGE_HEADER} must be whole milliseconds`)
   const audio = await readAudioUpload(request, MAX_CHUNK_BYTES, sttFormatFromMime)
   const format = sttFormatFromMime(audio.mimeType)
   if (!format) error(400, `unsupported audio type: ${audio.mimeType || 'unknown'}`)
-  return { bytes: audio.bytes, format, durationMs: Number(raw) }
+  return { bytes: audio.bytes, format, durationMs: Number(raw), ...(rawAge !== undefined ? { ageMs: Number(rawAge) } : {}) }
 }

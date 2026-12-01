@@ -17,8 +17,11 @@ import { clipHasSpeechLevelSound, decodeClip } from '$lib/voice/clip-speech'
  *   - mute / reconnecting / hang up: stop, and send what was said so far
  *   - I turn my transcription off: stop at once and DROP the chunk in progress
  *   - a chunk without speech-level sound is never sent ($lib/voice/clip-speech)
+ *   - anyone turns the whole call's transcription off (wish b9b5527f): stop at
+ *     once and DROP the chunk in progress; everyone sees who turned it off
  *   - the server has no speech to text: say so once, stop (the call goes on)
- *   - a chunk that failed: say so, keep recording
+ *   - a chunk that failed (wish 671fb8e9): say so, KEEP it (retry, or the next
+ *     saved chunk sends it again with its age so it keeps its place), keep recording
  *
  * Driven by ActiveCall.subscribe (every change of the call or its phase) and
  * the toggle — no effects. Browser bits (MediaRecorder, timers, decoding) are
@@ -37,7 +40,7 @@ export type CallTranscriptionDeps = {
   active: TranscribedCall
   /** My participant id (user id, or a guest's identity). */
   me: string
-  client: Pick<LiveCallClient, 'transcribe' | 'setTranscription'>
+  client: Pick<LiveCallClient, 'transcribe' | 'setTranscription' | 'setCallTranscription'>
   /** Starts recording this track now. */
   record: (track: MediaStreamTrack) => ChunkRecorder
   /** Layer 1 of "silence never becomes text": false → the clip is not sent. */
@@ -50,12 +53,23 @@ export type CallTranscriptionDeps = {
 
 type Chunk = { recorder: ChunkRecorder; callId: string; startedAt: number }
 
+/** A recorded chunk the server did not save (wish 671fb8e9): kept to be sent again, never dropped silently. */
+type Unsent = { callId: string; clip: Blob; durationMs: number; endedAt: number }
+
+/** At most this many unsent chunks (≈ 10 min of speech) are kept; past that the oldest goes, and the notice says so. */
+export const MAX_UNSENT_CHUNKS = 20
+
 export class CallTranscription {
   /** My switch while the server has not answered yet (null: the call's own view decides). */
   #pending = $state<boolean | null>(null)
+  /** The call-wide switch while the server has not answered yet (null: the call's own view decides). */
+  #pendingCall = $state<boolean | null>(null)
   #recording = $state(false)
   #unavailable = $state(false)
   #problem = $state<ShownError | null>(null)
+  #unsent = $state<Unsent[]>([])
+  #droppedUnsent = 0
+  #retrying = false
 
   readonly #d: CallTranscriptionDeps
   #chunk: Chunk | null = null
@@ -79,10 +93,26 @@ export class CallTranscription {
     return this.#recording
   }
 
+  /**
+   * The whole call's transcription is off (wish b9b5527f; anyone in the call
+   * switches it): who turned it off; null while it is on.
+   */
+  get callOff(): { by: string; byName: string } | null {
+    if (this.#pendingCall === true) return null
+    const off = this.#d.active.call?.transcriptionOff ?? null
+    if (this.#pendingCall === false) return off ?? { by: this.#d.me, byName: 'You' }
+    return off
+  }
+
+  /** Recorded chunks the server has not saved yet (a retry sends them again). */
+  get unsent(): number {
+    return this.#unsent.length
+  }
+
   /** The names of the people in the call whose microphone is transcribed (me included while I am). */
   get transcribed(): string[] {
     const call = this.#d.active.call
-    if (!call) return []
+    if (!call || this.callOff) return []
     return call.participants
       .filter((p) =>
         p.userId === this.#d.me ? this.on && !this.#unavailable : p.transcribing && p.inRoom,
@@ -143,6 +173,47 @@ export class CallTranscription {
     }
   }
 
+  /**
+   * The whole call's switch (anyone in it): off stops every microphone in the
+   * call — mine at once, dropping the chunk in progress. Everyone sees it.
+   */
+  async toggleCall(): Promise<void> {
+    const call = this.#d.active.call
+    if (!call) return
+    const on = this.callOff !== null
+    this.#pendingCall = on
+    this.#reconcile()
+    try {
+      this.#d.active.update(await this.#d.client.setCallTranscription(call.id, on))
+    } catch (err) {
+      this.#problem = shownProblemOf(
+        err,
+        `The call's transcription could not be turned ${on ? 'on' : 'off'}: `,
+      )
+    } finally {
+      this.#pendingCall = null
+      this.#reconcile()
+    }
+  }
+
+  /** Send the unsent chunks again, oldest first, each with its age (it keeps its place in the transcript). */
+  async retry(): Promise<void> {
+    if (this.#retrying) return
+    this.#retrying = true
+    try {
+      while (this.#unsent.length > 0) {
+        const u = this.#unsent[0]!
+        const ok = await this.#upload(u.callId, u.clip, u.durationMs, this.#d.now() - u.endedAt)
+        // kept or not, this chunk is settled unless it failed again
+        if (ok === 'failed') break
+        this.#unsent = this.#unsent.filter((x) => x !== u)
+      }
+      if (this.#unsent.length === 0 && !this.#unavailable) this.#problem = null
+    } finally {
+      this.#retrying = false
+    }
+  }
+
   #wanted(): boolean {
     const { active } = this.#d
     return (
@@ -151,14 +222,15 @@ export class CallTranscription {
       active.call !== null &&
       active.state.phase === 'connected' &&
       active.state.mic &&
-      this.on
+      this.on &&
+      this.callOff === null
     )
   }
 
   #reconcile(): void {
     const want = this.#wanted()
     if (want && !this.#chunk) this.#start()
-    else if (!want && this.#chunk) this.#stop(!this.on || this.#unavailable)
+    else if (!want && this.#chunk) this.#stop(!this.on || this.callOff !== null || this.#unavailable)
   }
 
   #start(): void {
@@ -211,23 +283,70 @@ export class CallTranscription {
       return
     }
     if (clip.size === 0 || durationMs <= 0 || !(await this.#d.hasSpeech(clip))) return
+    const endedAt = chunk.startedAt + durationMs
+    const outcome = await this.#upload(chunk.callId, clip, durationMs)
+    if (outcome === 'failed') this.#keep({ callId: chunk.callId, clip, durationMs, endedAt })
+    else if (outcome === 'saved' && this.#unsent.length > 0) void this.retry()
+  }
+
+  /** A chunk the server did not save: kept for a retry (the oldest goes past MAX_UNSENT_CHUNKS, and the notice says so). */
+  #keep(u: Unsent): void {
+    const kept = [...this.#unsent, u]
+    if (kept.length > MAX_UNSENT_CHUNKS) {
+      kept.shift()
+      this.#droppedUnsent++
+    }
+    this.#unsent = kept
+    const lost =
+      this.#droppedUnsent > 0
+        ? ` ${this.#droppedUnsent} older part${this.#droppedUnsent === 1 ? ' was' : 's were'} given up (too many unsent).`
+        : ''
+    this.#problem = {
+      error: `A part of your transcript was not saved yet: ${this.#lastFailure}. It is kept — retry to send it again.${lost}`,
+      agent: this.#lastFailureAgent,
+    }
+  }
+
+  #lastFailure = ''
+  #lastFailureAgent: ShownError['agent'] = null
+
+  /**
+   * One upload: 'saved'; 'gone' — the server has no use for it (no speech to
+   * text here: say so once and stop; the call is over or the transcription
+   * off: nothing to keep); 'failed' — keep it for a retry.
+   */
+  async #upload(
+    callId: string,
+    clip: Blob,
+    durationMs: number,
+    ageMs?: number,
+  ): Promise<'saved' | 'gone' | 'failed'> {
     try {
-      await this.#d.client.transcribe(chunk.callId, clip, durationMs)
+      await this.#d.client.transcribe(callId, clip, durationMs, ageMs)
+      return 'saved'
     } catch (err) {
       const problem = problemOf(err)
       if (problem.kind === 'unavailable') {
         this.#unavailable = true
+        this.#unsent = []
         this.#problem = { error: problem.message, agent: problem.agent }
         this.#reconcile()
-      } else if (problem.kind === 'over') {
-        // The call ended (or my transcription went off) while this chunk was on its way: nothing to keep.
+        return 'gone'
+      }
+      if (problem.kind === 'over') {
+        // The call ended (or a transcription switch went off) before this chunk could be used: nothing to keep.
         console.warn('[calls] a transcript chunk arrived after it could be used:', problem.message)
-      } else {
+        return 'gone'
+      }
+      this.#lastFailure = problem.message
+      this.#lastFailureAgent = problem.agent
+      if (ageMs !== undefined) {
         this.#problem = {
-          error: `A part of your transcript was not saved: ${problem.message}`,
+          error: `A part of your transcript was not saved yet: ${problem.message}. It is kept — retry to send it again.`,
           agent: problem.agent,
         }
       }
+      return 'failed'
     }
   }
 }
@@ -286,7 +405,7 @@ export async function chunkHasSpeech(clip: Blob): Promise<boolean> {
 export function browserCallTranscription(
   active: TranscribedCall,
   me: string,
-  client: Pick<LiveCallClient, 'transcribe' | 'setTranscription'>,
+  client: Pick<LiveCallClient, 'transcribe' | 'setTranscription' | 'setCallTranscription'>,
   chunkMs: number,
 ) {
   return new CallTranscription({

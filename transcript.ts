@@ -42,6 +42,8 @@ export type TranscriptStore = {
   list(callId: string, since?: number): Promise<TranscriptSegment[]>
   /** Segments per call; calls without any are absent. */
   countByCall(callIds: string[]): Promise<Map<string, number>>
+  /** Deletes every segment of the call (wish 872c5e3e); how many there were. */
+  deleteForCall(callId: string): Promise<number>
 }
 
 /** How long each browser records before sending a chunk. */
@@ -113,5 +115,11 @@ export class MemoryTranscriptStore implements TranscriptStore {
     const counts = new Map<string, number>()
     for (const s of this.segments) if (callIds.includes(s.callId)) counts.set(s.callId, (counts.get(s.callId) ?? 0) + 1)
     return counts
+  }
+
+  async deleteForCall(callId: string): Promise<number> {
+    const before = this.segments.length
+    this.segments.splice(0, this.segments.length, ...this.segments.filter((s) => s.callId !== callId))
+    return before - this.segments.length
   }
 }

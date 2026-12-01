@@ -90,6 +90,7 @@ export function newCall(i: NewCallInput): CallRecord {
       scheduledStart: window?.start ?? null,
       scheduledEnd: window?.end ?? null,
       externalUrl: i.externalUrl ?? null,
+      transcriptionOffBy: null,
     },
     participants: [...(i.startedByParticipant ? [row(i.startedBy, 'accepted')] : []), ...invitees.map((u) => row(u, 'none'))],
     guests: [],
@@ -98,9 +99,8 @@ export function newCall(i: NewCallInput): CallRecord {
   }
 }
 
-/** Invite guests to a windowed meeting: each gets an accepted participant row (they are never rung). */
+/** Invite guests to a call: each gets an accepted participant row (they are never rung). */
 export function addGuests(rec: CallRecord, guests: Guest[], now: Date): CallRecord {
-  if (!isWindowed(rec)) throw new CallsError('invalid', 'guests can only be invited to a scheduled meeting')
   if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
   for (const g of guests) {
     if (g.callId !== rec.call.id) throw new Error(`calls: guest ${g.id} belongs to another call`)
@@ -144,6 +144,21 @@ export function setTranscribe(rec: CallRecord, userId: string, on: boolean): Cal
   if (!p) throw new CallsError('not_found', 'call not found')
   if (p.transcribe === on) return rec
   return { ...rec, participants: rec.participants.map((x) => (x.userId === userId ? { ...x, transcribe: on } : x)) }
+}
+
+/**
+ * The call-wide transcription switch: anyone in the live call (accepted —
+ * member or guest) turns the transcription of the whole call off or back on.
+ * Off wins over every person's own switch; on gives each person's own switch
+ * back (consent per person stays theirs).
+ */
+export function setCallTranscription(rec: CallRecord, participantId: string, on: boolean): CallRecord {
+  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
+  const p = participant(rec, participantId)
+  if (!p || p.response !== 'accepted') throw new CallsError('conflict', 'join the call before switching its transcription')
+  const offBy = on ? null : (rec.call.transcriptionOffBy ?? participantId)
+  if (offBy === rec.call.transcriptionOffBy) return rec
+  return { ...rec, call: { ...rec.call, transcriptionOffBy: offBy } }
 }
 
 /** A windowed meeting whose window closed while nobody is in: over. */
@@ -312,6 +327,7 @@ export function sameRecord(a: CallRecord, b: CallRecord): boolean {
     time(ca.scheduledStart) !== time(cb.scheduledStart) ||
     time(ca.scheduledEnd) !== time(cb.scheduledEnd) ||
     ca.externalUrl !== cb.externalUrl ||
+    ca.transcriptionOffBy !== cb.transcriptionOffBy ||
     a.participants.length !== b.participants.length ||
     a.guests.length !== b.guests.length ||
     a.brainListens.length !== b.brainListens.length ||
