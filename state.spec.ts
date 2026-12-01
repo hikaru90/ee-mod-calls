@@ -2,6 +2,8 @@ import type { CallRecord } from './store'
 import { describe, expect, it } from 'vitest'
 import {
   accept,
+  addGuests,
+  guestIdentity,
   decline,
   forceEnd,
   hangup,
@@ -80,6 +82,32 @@ describe('call state machine', () => {
     let rec = joined(accept(joined(dm(), 'ann', at(1)), 'ben', at(5)), 'ben', at(6))
     rec = left(rec, 'ben', at(30))
     expect(hangup(rec, 'ben', at(31)).call).toMatchObject({ state: 'ended', endedAt: at(31) })
+  })
+
+  it('a DM with an invited guest: someone hanging up while two others stay keeps the call going (wish a88020a2)', () => {
+    let rec = joined(accept(joined(dm(), 'ann', at(1)), 'ben', at(5)), 'ben', at(6))
+    rec = addGuests(rec, [{ id: 'g1', callId: 'c1', email: 'kunde@example.org', tokenHash: 'h', invitedBy: 'ann', invitedAt: at(7), displayName: 'Kim', revokedAt: null }], at(7))
+    rec = joined(rec, guestIdentity('g1'), at(8))
+    const guestGone = hangup(rec, guestIdentity('g1'), at(60))
+    expect(guestGone.call.state).toBe('active')
+    expect(guestGone.participants.filter(inRoom).map((x) => x.userId).sort()).toEqual(['ann', 'ben'])
+    const benGone = hangup(rec, 'ben', at(60))
+    expect(benGone.call.state).toBe('active')
+    // the second-to-last person hanging up ends it: one person alone is not a call
+    expect(hangup(benGone, 'ann', at(70)).call).toMatchObject({ state: 'ended', endedAt: at(70) })
+  })
+
+  it('a group call ends when a hang-up leaves only one person in the room (wish a88020a2)', () => {
+    let rec = newCall({
+      id: 'c2', roomName: 'r2', contextKind: 'channel', contextId: 'ch', title: '#general',
+      startedBy: 'ann', startedByParticipant: true, invitees: ['ben', 'cat'], now: T0,
+    })
+    rec = joined(joined(joined(rec, 'ann', at(1)), 'ben', at(2)), 'cat', at(3))
+    rec = hangup(rec, 'cat', at(30))
+    expect(rec.call.state).toBe('active')
+    rec = hangup(rec, 'ben', at(40))
+    expect(rec.call).toMatchObject({ state: 'ended', endedAt: at(40) })
+    expect(rec.participants.some(inRoom)).toBe(false)
   })
 
   it('timeout → missed: nobody answered within the ring window', () => {

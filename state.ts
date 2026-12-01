@@ -259,14 +259,14 @@ export function hangup(rec: CallRecord, userId: string, now: Date): CallRecord {
   if (userId === rec.call.startedBy && !answered(rec)) return finish(rec, 'missed', now)
   const p = participant(rec, userId)
   if (!p) return rec
-  // A DM is a two-person call: hanging up ends it for both (owner decision 2026-11-11).
-  // A network drop is a webhook `left`, not a hang-up, so the other person waits for the reconnect.
-  if (rec.call.contextKind === 'dm' && (p.joinedAt !== null || userId === rec.call.startedBy)) {
-    return finish(rec, answered(rec) ? 'ended' : 'missed', now)
-  }
-  if (p.joinedAt === null) return userId === rec.call.startedBy ? rec : decline(rec, userId, now)
-  if (!inRoom(p)) return rec
-  return settle(patch(rec, userId, { leftAt: now }, now), now)
+  // A hang-up that leaves at most one person in the room ends the call for everyone: one
+  // person alone is not a call (a DM's other side hanging up ends it, owner 2026-11-11;
+  // an invited guest or a third person leaving does not, wish a88020a2). A network drop is
+  // a webhook `left`, not a hang-up, so the others wait for the reconnect.
+  if (p.joinedAt === null && userId !== rec.call.startedBy) return decline(rec, userId, now)
+  const out = inRoom(p) ? patch(rec, userId, { leftAt: now }, now) : rec
+  if (out.participants.filter(inRoom).length <= 1) return finish(out, answered(rec) ? 'ended' : 'missed', now)
+  return out === rec ? rec : settle(out, now)
 }
 
 /** Webhook participant_joined. Only invited people count (fail closed). */
