@@ -153,6 +153,29 @@ describe('calls.* tools', () => {
     ).rejects.toMatchObject({ code: 'forbidden' })
   })
 
+  it('the call-wide transcription switch and deleting the transcript afterwards (wishes b9b5527f, 872c5e3e)', async () => {
+    const f = setup()
+    const call = await f.service.start(f.user('ann'), { contextKind: 'dm', contextId: 'dm-ann-ben' })
+    await f.service.accept('ben', call.id)
+    for (const identity of ['ann', 'ben'])
+      await f.service.applyWebhook({ kind: 'participant_joined', room: `ee-call-${call.id}`, identity })
+    const off = (await f
+      .tool('calls.transcription_set')
+      .handler(f.human('ben'), { call_id: call.id, on: false })) as {
+      call: { transcriptionOff: { by: string } | null }
+    }
+    expect(off.call.transcriptionOff?.by).toBe('ben')
+    await f.tool('calls.transcription_set').handler(f.human('ann'), { call_id: call.id, on: true })
+    f.speech.next('Hallo')
+    await f.service.transcribeChunk('ann', call.id, { bytes: new Uint8Array(3).fill(7), format: 'webm', durationMs: 30_000 })
+    await f.service.end(f.user('ann'), call.id)
+    expect(f.tool('calls.transcript_delete').approvalRisk).toBe('destructive')
+    expect(await f.tool('calls.transcript_delete').handler(f.human('ben'), { call_id: call.id })).toEqual({ deleted: 1 })
+    await expect(
+      f.tool('calls.transcript_delete').handler(f.agent, { call_id: call.id }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+  })
+
   it('the Brain in a call: on, an answer shared, off; the recap after the call for whoever switched it on', async () => {
     const f = setup()
     const call = await f.service.start(f.user('ann'), {

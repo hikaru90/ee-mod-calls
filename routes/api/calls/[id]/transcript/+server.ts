@@ -25,6 +25,12 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
   )
 }
 
+/** DELETE: the call's transcript, for everyone, once the call is over (calls.transcript_delete). */
+export const DELETE: RequestHandler = ({ locals, params }) =>
+  callsRoute("Deleting a call's transcript", locals.user, _deps.service, (userId, s) =>
+    s.deleteTranscript(userId, params.id),
+  )
+
 /** GET: the call's transcript merged by time — for people who were in the call. */
 export const GET: RequestHandler = ({ locals, params }) =>
   callsRoute("Loading a call's transcript", locals.user, _deps.service, async (userId, s) => {

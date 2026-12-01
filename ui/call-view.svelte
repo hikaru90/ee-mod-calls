@@ -290,6 +290,35 @@
         ><span class="size-1.5 rounded-full bg-red-500" aria-hidden="true"></span>Transcript on</span
       >
     {/if}
+    {#if transcription && mine && active.inCall && !transcription.unavailable}
+      {#if transcription.callOff}
+        <span
+          class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium"
+          role="status"
+          data-testid="call-transcript-off"
+          >Transcript off for everyone · {transcription.callOff.by === me
+            ? 'you'
+            : transcription.callOff.byName}</span
+        >
+        <button
+          type="button"
+          class="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium hover:bg-white/25 disabled:opacity-50"
+          title="Turn the call's transcription back on (each person's own switch decides again)"
+          disabled={s.phase !== 'connected'}
+          data-testid="call-transcript-call-toggle"
+          onclick={() => transcription?.toggleCall()}>Turn on</button
+        >
+      {:else}
+        <button
+          type="button"
+          class="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium hover:bg-white/20 disabled:opacity-50"
+          title="Stop transcribing anyone in this call — everyone sees it is off"
+          disabled={s.phase !== 'connected'}
+          data-testid="call-transcript-call-toggle"
+          onclick={() => transcription?.toggleCall()}>Transcript off for everyone</button
+        >
+      {/if}
+    {/if}
     {#if brainListening}
       <span
         class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium"
@@ -470,6 +499,14 @@
                   agent={transcription.problem.agent}
                   attempted="Transcribing my microphone in a call"
                 />
+                {#if transcription.unsent > 0}
+                  <button
+                    type="button"
+                    class="shrink-0 rounded-md bg-white/15 px-2 py-1 text-xs font-medium hover:bg-white/25"
+                    data-testid="call-transcript-retry"
+                    onclick={() => transcription?.retry()}>Retry</button
+                  >
+                {/if}
                 {#if !transcription.unavailable}
                   <button
                     type="button"

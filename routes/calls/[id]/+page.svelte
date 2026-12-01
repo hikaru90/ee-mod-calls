@@ -20,6 +20,7 @@
   import { CallChat } from '../../../ui/call-chat.svelte'
   import { browserCallTranscription } from '../../../ui/call-transcription.svelte'
   import CallView from '../../../ui/call-view.svelte'
+  import { canInviteGuests } from '../../../ui/invite-guests'
   import { recapImportHref } from '../../../ui/recap-import'
 
   /**
@@ -52,6 +53,8 @@
   const liveCalls = getLiveCalls()
   const client = callsClient()
   const active = browserActiveCall(client)
+  // "Invite people from outside": always in a call of our own (wish 698d3cd3) — see canInviteGuests.
+  const canInvite = $derived(canInviteGuests(active.call ?? data.call, data.me))
   // svelte-ignore state_referenced_locally
   const transcription = browserCallTranscription(active, data.me, client, TRANSCRIPT_CHUNK_MS)
   // The Company Brain (members only): off until someone in the call switches it on; it answers only when asked.
@@ -177,11 +180,7 @@
       {transcription}
       {brain}
       {chat}
-      invite={data.call.startedBy === data.me &&
-      data.call.scheduledEnd !== null &&
-      !data.call.externalUrl
-        ? client
-        : null}
+      invite={canInvite ? client : null}
       brainRecap={brainApi}
       recapImportHref={(page.data.shell as { assistant?: boolean } | undefined)?.assistant === true ? recapImportHref('/', data.call) : null}
       transcriptHref={`${resolve('/calls')}/${encodeURIComponent(data.call.id)}/transcript`}

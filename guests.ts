@@ -48,9 +48,29 @@ export function scheduleOf(input: { startsAt: Date | null; durationMinutes?: num
   return { start, end: new Date(start.getTime() + minutes * 60_000) }
 }
 
-/** When a guest link works: from 15 min before the start to 15 min after the scheduled end. */
-export function guestWindow(call: Pick<Call, 'id' | 'scheduledStart' | 'scheduledEnd'>): { opensAt: Date; closesAt: Date } {
-  if (!call.scheduledStart || !call.scheduledEnd) throw new Error(`calls: ${call.id} has no window`)
+/**
+ * A guest invited into a call that rings (a 1:1/DM, a channel, an instant
+ * call — no booked slot; wish 698d3cd3): their link works from the call's
+ * start while it is live, at most this long — the call ending closes it first.
+ */
+export const AD_HOC_GUEST_LINK_MS = 12 * 60 * 60_000
+
+/** The slot a guest is invited to: the booked one, or (a call that rings) from its start, AD_HOC_GUEST_LINK_MS long. */
+export function guestSlot(call: Pick<Call, 'startedAt' | 'scheduledStart' | 'scheduledEnd'>): { start: Date; end: Date; onNow: boolean } {
+  if (call.scheduledStart && call.scheduledEnd) return { start: call.scheduledStart, end: call.scheduledEnd, onNow: false }
+  return { start: call.startedAt, end: new Date(call.startedAt.getTime() + AD_HOC_GUEST_LINK_MS), onNow: true }
+}
+
+/**
+ * When a guest link works: from 15 min before the start to 15 min after the
+ * scheduled end; for a call that rings, its guestSlot (and only while it is
+ * live — guestLinkStatus).
+ */
+export function guestWindow(call: Pick<Call, 'startedAt' | 'scheduledStart' | 'scheduledEnd'>): { opensAt: Date; closesAt: Date } {
+  if (!call.scheduledStart || !call.scheduledEnd) {
+    const slot = guestSlot(call)
+    return { opensAt: slot.start, closesAt: slot.end }
+  }
   return {
     opensAt: new Date(call.scheduledStart.getTime() - WINDOW_EARLY_MS),
     closesAt: new Date(call.scheduledEnd.getTime() + WINDOW_GRACE_MS),
@@ -130,17 +150,21 @@ export type InvitationInput = {
   /** The personal guest link, or the other provider's link. */
   url: string
   external: boolean
+  /** A call that is on right now (no booked slot): the email says so instead of a time. */
+  onNow?: boolean
 }
 
 /** The invitation a guest receives (plain words; times in the host's zone, named). */
 export function invitationEmail(i: InvitationInput): { subject: string; text: string; html: string } {
   const day = new Intl.DateTimeFormat('en-GB', { timeZone: i.timeZone, dateStyle: 'full' }).format(i.start)
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: i.timeZone, hour: '2-digit', minute: '2-digit' })
-  const when = `${day}, ${time.format(i.start)}–${time.format(i.end)} (${i.timeZone})`
+  const when = i.onNow ? 'The call is on now.' : `${day}, ${time.format(i.start)}–${time.format(i.end)} (${i.timeZone})`
   const from = i.companyName ? `${i.hostName} (${i.companyName})` : i.hostName
   const how = i.external
     ? 'The call takes place on another service. Join it here:'
-    : 'Join in your browser — no account, no install. The link is personal and works from 15 minutes before the start until 15 minutes after the end:'
+    : i.onNow
+      ? 'Join in your browser — no account, no install. The link is personal and works while the call is on:'
+      : 'Join in your browser — no account, no install. The link is personal and works from 15 minutes before the start until 15 minutes after the end:'
   const subject = `${i.hostName} invited you to a video call: ${i.title}`
   const text = `${from} invited you to a video call.\n\n${i.title}\n${when}\n\n${how}\n${i.url}\n`
   const html =

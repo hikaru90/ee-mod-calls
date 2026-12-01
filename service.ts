@@ -44,6 +44,7 @@ import { CallsError } from './errors'
 import {
   guestJoinUrl,
   guestLinkStatus,
+  guestSlot,
   guestWindow,
   hashGuestToken,
   invitationEmail,
@@ -75,6 +76,7 @@ import {
   revokeGuest,
   RING_TIMEOUT_MS,
   setTranscribe,
+  setCallTranscription,
   ringUntil,
   roomFinished,
   sameRecord,
@@ -172,7 +174,18 @@ export type {
   CallTokenDto,
 } from '$lib/calls/wire'
 
-export type TranscriptChunk = { bytes: Uint8Array; format: string; durationMs: number }
+/**
+ * One chunk of a microphone. `ageMs` (optional, 0 when absent): how long ago
+ * the recording ended, measured by the browser's own clock — a chunk sent again
+ * after a failure (wish 671fb8e9) keeps its place on the server's clock
+ * without trusting the browser's wall time.
+ */
+export type TranscriptChunk = { bytes: Uint8Array; format: string; durationMs: number; ageMs?: number }
+
+/** A chunk sent again this long after its recording ended is refused (the browser stops retrying by then). */
+export const MAX_CHUNK_AGE_MS = 6 * 60 * 60_000
+/** A chunk recorded before the call ended is still taken this long after it ended (the last chunk, a retry). */
+export const LATE_CHUNK_MS = 30 * 60_000
 
 /** What Calls needs from company mail (companyMail() from $lib/server/mail in the live wiring). */
 export type CallsMail = {
@@ -301,6 +314,15 @@ export function createCallsService(d: CallsDeps) {
       scheduledEnd: iso(call.scheduledEnd),
       closesAt: isWindowed(rec) ? windowClosesAt(rec).toISOString() : null,
       externalUrl: call.externalUrl,
+      transcriptionOff: call.transcriptionOffBy === null
+        ? null
+        : {
+            by: call.transcriptionOffBy,
+            byName: (() => {
+              const g = guestsByIdentity.get(call.transcriptionOffBy)
+              return g ? (g.displayName ?? 'Guest') : (displayName(people.get(call.transcriptionOffBy)) ?? 'Former member')
+            })(),
+          },
       guests: opts.forGuest
         ? []
         : rec.guests.map((g) => {
@@ -548,8 +570,7 @@ export function createCallsService(d: CallsDeps) {
         companyName,
         hostName: host.name,
         title: rec.call.title,
-        start: rec.call.scheduledStart!,
-        end: rec.call.scheduledEnd!,
+        ...guestSlot(rec.call),
         timeZone,
         url,
         external: rec.call.externalUrl !== null,
@@ -605,21 +626,41 @@ export function createCallsService(d: CallsDeps) {
     if (!Number.isInteger(chunk.durationMs) || chunk.durationMs <= 0 || chunk.durationMs > MAX_CHUNK_MS) {
       throw new CallsError('invalid', `an audio chunk lasts 1 ms to ${MAX_CHUNK_MS / 1000} s`)
     }
+    const age = chunk.ageMs ?? 0
+    if (!Number.isInteger(age) || age < 0 || age > MAX_CHUNK_AGE_MS) {
+      throw new CallsError('invalid', `a chunk's age is 0 ms to ${MAX_CHUNK_AGE_MS / 3_600_000} h`)
+    }
   }
 
-  /** May this participant's microphone be transcribed right now? */
-  function transcribable(rec: CallRecord, participantId: string): void {
-    if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
+  /** When the chunk's recording ended, on the server's clock. */
+  const chunkEnd = (chunk: TranscriptChunk, receivedAt: Date) => new Date(receivedAt.getTime() - (chunk.ageMs ?? 0))
+
+  /** When the chunk's recording started, on the server's clock. */
+  const chunkStart = (chunk: TranscriptChunk, receivedAt: Date) => new Date(chunkEnd(chunk, receivedAt).getTime() - chunk.durationMs)
+
+  /**
+   * May this participant's microphone be transcribed? While the call is live
+   * (or, for a chunk recorded while it was, up to LATE_CHUNK_MS after it ended),
+   * the call-wide switch on, and their own switch on.
+   */
+  function transcribable(rec: CallRecord, participantId: string, startedAt: Date): void {
+    if (!isLive(rec.call.state)) {
+      const over = rec.call.endedAt
+      const late = over !== null && startedAt.getTime() < over.getTime() && now().getTime() - over.getTime() <= LATE_CHUNK_MS
+      if (!late) throw new CallsError('conflict', 'this call is over')
+    }
     if (rec.call.externalUrl) throw new CallsError('conflict', 'this call takes place on another service')
     const p = rec.participants.find((x) => x.userId === participantId)
     if (!p || p.response !== 'accepted') throw new CallsError('conflict', 'join the call before sending audio')
+    if (rec.call.transcriptionOffBy !== null) throw new CallsError('conflict', 'transcription of this call is off')
     if (!p.transcribe) throw new CallsError('conflict', 'transcription of your microphone is off')
   }
 
   /**
    * The chunk's text, stored as one segment timed on the server's clock: it
-   * ends when the chunk arrived (`receivedAt`, read before transcribing) and
-   * starts `durationMs` before. The audio is passed on once and dropped.
+   * ends when the recording ended (`receivedAt`, read before transcribing,
+   * minus the chunk's age) and starts `durationMs` before. The audio is
+   * passed on once and dropped.
    */
   async function transcribeInto(
     rec: CallRecord,
@@ -629,13 +670,14 @@ export function createCallsService(d: CallsDeps) {
   ): Promise<{ segment: TranscriptSegmentDto | null }> {
     const text = (await d.speech({ userId: speaker.billedTo, audio: { bytes: chunk.bytes, format: chunk.format } })).trim()
     if (text === '') return { segment: null }
+    const endedAt = chunkEnd(chunk, receivedAt)
     const segment = await d.transcripts.add({
       callId: rec.call.id,
       speakerId: speaker.id,
       speakerKind: speaker.kind,
       speakerName: speaker.name.slice(0, 200),
-      startedAt: new Date(receivedAt.getTime() - chunk.durationMs),
-      endedAt: receivedAt,
+      startedAt: chunkStart(chunk, receivedAt),
+      endedAt,
       text: text.slice(0, MAX_SEGMENT_TEXT),
     })
     return { segment: segmentDto(segment) }
@@ -846,14 +888,23 @@ export function createCallsService(d: CallsDeps) {
       return { call: dto(rec, people), ...sent }
     },
 
-    /** The host invites more guests to a windowed meeting (an address already invited is skipped). */
+    /**
+     * Invite more guests (an address already invited is skipped): to a booked
+     * meeting, its host; to a call that rings (a 1:1/DM, a channel, an instant
+     * call; wish 698d3cd3), anyone in it — the guest joins the live call.
+     */
     async inviteGuests(userId: string, id: string, input: { guests: unknown; timeZone: unknown }): Promise<ScheduleResult> {
       const rec = await visible(userId, id)
-      if (rec.call.startedBy !== userId) throw new CallsError('forbidden', 'only the person who set up the meeting can invite guests')
+      if (isWindowed(rec)) {
+        if (rec.call.startedBy !== userId) throw new CallsError('forbidden', 'only the person who set up the meeting can invite guests')
+      } else {
+        if (!isLive(current(rec).call.state)) throw new CallsError('conflict', 'this call is over')
+        const p = rec.participants.find((x) => x.userId === userId)
+        if (!p || p.response !== 'accepted') throw new CallsError('forbidden', 'join the call before inviting guests')
+      }
       const host = await hostOf(userId)
       const timeZone = parseTimeZone(input.timeZone)
       const emails = parseGuestEmails(input.guests).filter((e) => !rec.guests.some((g) => g.email === e && !g.revokedAt))
-      if (!isWindowed(rec)) throw new CallsError('invalid', 'guests can only be invited to a scheduled meeting')
       const { guests, links } = inviteInto(rec, host, emails)
       if (rec.guests.length + guests.length > 50) throw new CallsError('invalid', 'a meeting has at most 50 guest links')
       const after = guests.length > 0 ? await mutate(id, (r) => addGuests(r, guests, now())) : rec
@@ -861,11 +912,12 @@ export function createCallsService(d: CallsDeps) {
       return { call: dto(after, await peopleById()), ...sent }
     },
 
-    /** The host takes a guest's link back; a guest in the room is removed from it. */
+    /** The host (or whoever invited that guest) takes a guest's link back; a guest in the room is removed from it. */
     async revokeGuest(userId: string, id: string, guestId: string): Promise<CallDto> {
       const rec = await visible(userId, id)
-      if (rec.call.startedBy !== userId) throw new CallsError('forbidden', 'only the person who set up the meeting can remove guests')
-      if (!rec.guests.some((g) => g.id === guestId)) throw new CallsError('not_found', 'guest not found')
+      const guest = rec.guests.find((g) => g.id === guestId)
+      if (rec.call.startedBy !== userId && guest?.invitedBy !== userId) throw new CallsError('forbidden', 'only the host or whoever invited the guest can remove them')
+      if (!guest) throw new CallsError('not_found', 'guest not found')
       const after = await mutate(id, (r) => revokeGuest(r, guestId, now()))
       const p = after.participants.find((x) => x.userId === guestIdentity(guestId))
       if (p && inRoom(p) && !after.call.externalUrl) await d.rooms.removeParticipant(after.call.roomName, guestIdentity(guestId))
@@ -883,8 +935,9 @@ export function createCallsService(d: CallsDeps) {
         title: rec.call.title,
         hostName: displayName(people.get(rec.call.startedBy)) ?? 'Your host',
         companyName: await d.companyName(),
-        scheduledStart: rec.call.scheduledStart!.toISOString(),
-        scheduledEnd: rec.call.scheduledEnd!.toISOString(),
+        scheduledStart: guestSlot(rec.call).start.toISOString(),
+        scheduledEnd: guestSlot(rec.call).end.toISOString(),
+        onNow: guestSlot(rec.call).onNow,
         opensAt: opensAt.toISOString(),
         closesAt: closesAt.toISOString(),
         name: guest.displayName,
@@ -900,7 +953,7 @@ export function createCallsService(d: CallsDeps) {
       const cfg = d.livekit()
       const after = await mutate(rec.call.id, (r) => nameGuest(r, guest.id, name))
       const identity = guestIdentity(guest.id)
-      const t = await mintGuestToken(cfg, { room: after.call.roomName, identity, name, notAfter: windowClosesAt(after), now: now() })
+      const t = await mintGuestToken(cfg, { room: after.call.roomName, identity, name, notAfter: guestWindow(after.call).closesAt, now: now() })
       return {
         identity,
         call: dto(after, await peopleById(), { forGuest: true }),
@@ -927,7 +980,7 @@ export function createCallsService(d: CallsDeps) {
       const receivedAt = now()
       checkChunk(chunk)
       const rec = await visible(userId, id)
-      transcribable(rec, userId)
+      transcribable(rec, userId, chunkStart(chunk, receivedAt))
       const name = displayName((await peopleById()).get(userId))
       if (!name) throw new CallsError('not_found', 'call not found')
       return transcribeInto(rec, { id: userId, kind: 'member', name, billedTo: userId }, chunk, receivedAt)
@@ -939,7 +992,7 @@ export function createCallsService(d: CallsDeps) {
       checkChunk(chunk)
       const { rec, guest } = await usableGuest(token)
       const identity = guestIdentity(guest.id)
-      transcribable(rec, identity)
+      transcribable(rec, identity, chunkStart(chunk, receivedAt))
       if (!guest.displayName) throw new CallsError('conflict', 'join the call before sending audio')
       return transcribeInto(rec, { id: identity, kind: 'guest', name: guest.displayName, billedTo: rec.call.startedBy }, chunk, receivedAt)
     },
@@ -956,6 +1009,38 @@ export function createCallsService(d: CallsDeps) {
       const { rec, guest } = await usableGuest(token)
       const after = await mutate(rec.call.id, (r) => setTranscribe(r, guestIdentity(guest.id), on))
       return dto(after, await peopleById(), { forGuest: true })
+    },
+
+    /**
+     * The call-wide switch (wish b9b5527f): anyone in the live call turns the
+     * transcription of the whole call off (no microphone is transcribed,
+     * whatever each person's own switch says) or back on. Everyone in the call
+     * sees it is off, and who turned it off.
+     */
+    async setCallTranscription(userId: string, id: string, on: boolean): Promise<CallDto> {
+      if (typeof on !== 'boolean') throw new CallsError('invalid', 'on is true or false')
+      await visible(userId, id)
+      return dto(await mutate(id, (r) => setCallTranscription(r, userId, on)), await peopleById())
+    },
+
+    async guestSetCallTranscription(token: string, on: boolean): Promise<CallDto> {
+      if (typeof on !== 'boolean') throw new CallsError('invalid', 'on is true or false')
+      const { rec, guest } = await usableGuest(token)
+      const after = await mutate(rec.call.id, (r) => setCallTranscription(r, guestIdentity(guest.id), on))
+      return dto(after, await peopleById(), { forGuest: true })
+    },
+
+    /**
+     * Delete a call's transcript afterwards (wish 872c5e3e), for everyone:
+     * whoever may read it (a company member who was in the call), once the
+     * call is over. Only what was said goes; the call's chat stays.
+     */
+    async deleteTranscript(userId: string, id: string): Promise<{ deleted: number }> {
+      const rec = current(await visible(userId, id))
+      const p = rec.participants.find((x) => x.userId === userId)
+      if (!p || p.joinedAt === null) throw new CallsError('forbidden', 'only people who were in the call can delete its transcript')
+      if (isLive(rec.call.state)) throw new CallsError('conflict', 'the call is still on: turn its transcription off, and delete the transcript once it is over')
+      return { deleted: await d.transcripts.deleteForCall(id) }
     },
 
     /**

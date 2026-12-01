@@ -90,6 +90,10 @@ function setup(
         p.userId === 'ann' ? { ...p, transcribing: on } : p,
       ),
     })),
+    setCallTranscription: vi.fn(async (_id: string, on: boolean): Promise<CallDto> => ({
+      ...call,
+      transcriptionOff: on ? null : { by: 'ann', byName: 'Ann Example' },
+    })),
   }
   const active = new ActiveCall({ client, createRoom: async () => room, env: () => fakeEnv() })
   const transcription = new CallTranscription({
@@ -244,6 +248,72 @@ describe('CallTranscription', () => {
     expect(s.transcription.recording).toBe(true)
     s.transcription.dismissProblem()
     expect(s.transcription.problem).toBeNull()
+  })
+
+  it('a failed chunk is kept, not lost: retry sends the same clip with its age; it is gone once saved', async () => {
+    let fail = true
+    const s = setup({
+      transcribe: async () => {
+        if (fail)
+          throw new CallRequestError({
+            kind: 'failed',
+            message: 'speech to text failed: LLM STT request timed out after 60000ms',
+            agent: null,
+          })
+        return null
+      },
+    })
+    await inCall(s)
+    await s.clock.tick(CHUNK)
+    await vi.waitFor(() => expect(s.transcription.unsent).toBe(1))
+    expect(s.transcription.problem?.error).toMatch(/not saved yet/)
+    await s.clock.tick(7_000)
+    fail = false
+    await s.transcription.retry()
+    expect(s.transcription.unsent).toBe(0)
+    expect(s.transcription.problem).toBeNull()
+    const last = s.client.transcribe.mock.calls.at(-1)!
+    expect(await (last[1] as Blob).text()).toBe('chunk-1')
+    expect(last.slice(2)).toEqual([CHUNK, 7_000])
+  })
+
+  it('a later chunk that is saved sends the kept ones too', async () => {
+    let fail = true
+    const s = setup({
+      transcribe: async () => {
+        if (fail) throw new CallRequestError({ kind: 'failed', message: 'timed out', agent: null })
+        return null
+      },
+    })
+    await inCall(s)
+    await s.clock.tick(CHUNK)
+    await vi.waitFor(() => expect(s.transcription.unsent).toBe(1))
+    fail = false
+    await s.clock.tick(CHUNK)
+    await vi.waitFor(() => expect(s.transcription.unsent).toBe(0))
+    expect((await sentText(s)).map(([text]) => text)).toEqual(['chunk-1', 'chunk-2', 'chunk-1'])
+  })
+
+  it('the whole call’s transcription off (anyone): nothing is recorded, the chunk in progress is dropped, everyone sees who', async () => {
+    const s = setup()
+    const offBy = (by: string | null): CallDto => ({
+      ...callWith(),
+      transcriptionOff: by ? { by, byName: 'Ben Example' } : null,
+    })
+    const setCall = s.client.setCallTranscription.mockImplementation(async (_id: string, on: boolean) => offBy(on ? null : 'ann'))
+    await inCall(s)
+    await s.clock.tick(10_000)
+    s.active.update(offBy('ben'))
+    expect(s.transcription.callOff).toEqual({ by: 'ben', byName: 'Ben Example' })
+    expect(s.transcription.recording).toBe(false)
+    expect(s.transcription.transcribed).toEqual([])
+    expect(s.transcription.anyone).toBe(false)
+    await s.clock.tick(CHUNK)
+    expect(s.client.transcribe).not.toHaveBeenCalled()
+    await s.transcription.toggleCall()
+    expect(setCall).toHaveBeenCalledWith('call-1', true)
+    expect(s.transcription.callOff).toBeNull()
+    expect(s.transcription.recording).toBe(true)
   })
 
   it('hanging up sends the last partial chunk and records no more; close stops listening', async () => {

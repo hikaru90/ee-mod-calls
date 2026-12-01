@@ -148,7 +148,7 @@ describe('windowed meeting', () => {
     expect(() => addGuests(rec, [guest('g1')], at(1000))).toThrow(/already/)
   })
 
-  it('guests only on windowed meetings', () => {
+  it('a call that rings takes guests too (wish 698d3cd3)', () => {
     const dm = newCall({
       id: 'c1',
       roomName: 'ee-call-c1',
@@ -162,6 +162,6 @@ describe('windowed meeting', () => {
     })
     expect(dm.call).toMatchObject({ state: 'ringing', scheduledStart: null, scheduledEnd: null, externalUrl: null })
     expect(dm.guests).toEqual([])
-    expect(() => addGuests(dm, [guest('g9', { callId: 'c1' })], T0)).toThrow(expect.objectContaining({ code: 'invalid' }))
+    expect(addGuests(dm, [guest('g9', { callId: 'c1' })], T0).participants.map((p) => p.userId)).toEqual(['ann', 'ben', 'guest:g9'])
   })
 })

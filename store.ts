@@ -37,6 +37,12 @@ export type Call = {
   scheduledEnd: Date | null
   /** Another provider's call link (Zoom, Teams, Google Meet …): no LiveKit room is used. */
   externalUrl: string | null
+  /**
+   * The call-wide transcription switch (migration 0207): null while it is on;
+   * otherwise the participant id of whoever turned it off. While it is off no
+   * microphone in the call is transcribed, whatever each person's own switch says.
+   */
+  transcriptionOffBy: string | null
 }
 
 export type Participant = {
