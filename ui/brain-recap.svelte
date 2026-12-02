@@ -5,8 +5,8 @@
   import type { ShownError } from '$lib/errors/agent-report'
 
   /**
-   * After a call, for whoever switched the Company Brain on: an offer, not a
-   * post. The recap of what it heard is generated only when they click, and
+   * After a call, for whoever was in it (wish 8dc2591e): an offer, not a
+   * post. The recap of what was said is generated only when they click, and
    * shown to them here — nobody else gets it. `tone`: the dark call view or
    * a light page (the transcript). `importHref`: once written, "Import into
    * the brain" drafts it into the assistant chat (recap-import.ts) — the

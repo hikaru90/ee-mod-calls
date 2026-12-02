@@ -6,8 +6,8 @@
   import type { ShownError } from '$lib/errors/agent-report'
 
   /**
-   * A /calls row's summary (wish 397dfda6): for whoever switched the Company
-   * Brain on in the call, "Make summary" writes the recap of what it heard
+   * A /calls row's summary (wishes 397dfda6, 8dc2591e): for whoever was in the
+   * call, "Make summary" writes the recap of what was said and written
    * (calls.brain_recap, kept for them) and the row shows it from then on —
    * collapsed under "Summary". Only they see it.
    */

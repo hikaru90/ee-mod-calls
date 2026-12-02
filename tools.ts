@@ -139,7 +139,7 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       module: CALLS_MODULE_ID,
       summary:
         'List video calls, newest first: a person’s calls (DMs, channels, meetings), or for the agent the meetings it started. Each with state, people and times; ' +
-        'for a person also `summaries`: per call they may summarize (they switched the Company Brain on) the summary they made, or null (make one with calls.brain_recap).',
+        'for a person also `summaries`: per call they may summarize (over, they were in it, something was transcribed or written) the summary they made, or null (make one with calls.brain_recap).',
       auditClass: 'read',
       inputSchema: listInput,
       permission: { roles: ['admin', 'member', 'agent'] },
@@ -326,7 +326,7 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       name: 'calls.brain_recap',
       module: CALLS_MODULE_ID,
       summary:
-        'After a call: a recap (the call’s summary) of what the Company Brain heard, for whoever switched it on — written now, kept for you (calls.list summaries), posted nowhere. ' +
+        'After a call: a recap (the call’s summary) from its transcript and chat, for anyone who was in the call — written now, kept for you (calls.list summaries), posted nowhere. ' +
         'To import it into the brain: first list what you would save — notes (memory.capture_thought), tasks (memory.create_task, or tasks.assign for a colleague) and their project (memory.create_project for a new one) — and save only after the person says OK.',
       auditClass: 'read',
       inputSchema: callInput,

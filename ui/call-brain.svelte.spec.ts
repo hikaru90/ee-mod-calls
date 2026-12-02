@@ -291,8 +291,18 @@ describe('call-view.svelte: Company Brain', () => {
       .toHaveTextContent('Entschieden: Angebot geht morgen raus.')
   })
 
-  it('after the call: no recap offer for someone who did not switch it on', async () => {
-    const { room } = setup({ call: live({ ...OFF, turnedOnBy: ['ben'] }) })
+  it('after a transcribed call: everyone who was in it is offered the summary, the Brain never on (wish 8dc2591e)', async () => {
+    const { room, brainApi } = setup({ call: live(OFF) })
+    await connected()
+    room.emit({ type: 'disconnected', reason: 'call_over' })
+    await page.getByTestId('call-brain-recap-button').click()
+    expect(brainApi.brainRecap).toHaveBeenCalledWith('call-1')
+  })
+
+  it('after the call: no recap offer when transcription was off and I did not switch the Brain on', async () => {
+    const { room } = setup({
+      call: { ...live({ ...OFF, turnedOnBy: ['ben'] }), transcriptionOff: { by: 'ben', byName: 'Ben Example' } },
+    })
     await connected()
     room.emit({ type: 'disconnected', reason: 'call_over' })
     await expect.element(page.getByTestId('call-ended')).toBeInTheDocument()

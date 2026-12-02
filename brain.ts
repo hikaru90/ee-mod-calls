@@ -191,6 +191,7 @@ export type BrainRecapInput = {
   userId: string
   callTitle: string
   people: string[]
+  /** The whole call's transcript and chat, merged by time (wish 8dc2591e). */
   heard: string
 }
 
@@ -245,7 +246,7 @@ export function brainAnswerMessages(input: BrainAskInput & { memory: string }): 
 
 /** The recap's instructions (generated after the call, only on request). */
 export const BRAIN_RECAP_SYSTEM_PROMPT = [
-  "You are the company's Brain. A call is over, and the person who switched you on asked you for a recap of what you heard.",
+  "You are the company's Brain. A call is over, and someone who was in it asked you for a recap of what was said.",
   'Write a short recap from the transcript only: what was discussed, what was decided, who agreed to do what.',
   'Use short bullet points under the headings "Discussed", "Decided" and "To do" (leave a heading out when the transcript has nothing for it).',
   'Never guess: do not invent names, dates, numbers, owners or decisions the transcript does not clearly contain. If something is unclear, write that it is unclear.',
@@ -263,7 +264,7 @@ export function brainRecapMessages(input: BrainRecapInput, language: string): { 
     { role: 'system', content: `${BRAIN_RECAP_SYSTEM_PROMPT}\n${outputLanguageInstruction(language)}` },
     {
       role: 'user',
-      content: [`Call: ${input.callTitle}`, `People in the call: ${input.people.join(', ')}`, '', 'What was said while you listened:', input.heard].join('\n'),
+      content: [`Call: ${input.callTitle}`, `People in the call: ${input.people.join(', ')}`, '', 'What was said and written in the call:', input.heard].join('\n'),
     },
   ]
 }

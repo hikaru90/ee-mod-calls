@@ -226,12 +226,12 @@ describe('Company Brain: the recap after the call', () => {
     expect((await f.service.get('ben', id)).brain.shared).toEqual([])
   })
 
-  it('not for someone who did not switch it on, not while the call goes on, not when it heard nothing', async () => {
+  it('not while the call goes on, not when it heard nothing', async () => {
     const { f, id } = await liveDm()
     await f.service.setBrain('ann', id, true)
     expect(await rejection(f.service.brainRecap('ann', id))).toBe('conflict') // still going
     await f.service.end(f.user('ann'), id)
-    expect(await rejection(f.service.brainRecap('ben', id))).toBe('forbidden')
+    expect(await rejection(f.service.brainRecap('ben', id))).toBe('conflict') // in the call, nothing transcribed
     expect(await rejection(f.service.brainRecap('ann', id))).toBe('conflict') // nothing heard
     expect(await rejection(f.service.brainRecap('cat', id))).toBe('not_found')
     expect(f.brain.recaps).toEqual([])
@@ -245,12 +245,35 @@ describe('Company Brain: the recap after the call', () => {
     await f.service.end(f.user('ann'), id)
     const calls = [await f.service.get('ann', id)]
     expect(await f.service.recapsForList('ann', calls)).toEqual({ [id]: null })
-    expect(await f.service.recapsForList('ben', [await f.service.get('ben', id)])).toEqual({})
+    expect(await f.service.recapsForList('ben', [await f.service.get('ben', id)])).toEqual({ [id]: null })
     f.brain.next('Decided: finish the offer.')
     await f.service.brainRecap('ann', id)
     expect(await f.service.recapsForList('ann', calls)).toEqual({
       [id]: 'Decided: finish the offer.',
     })
+  })
+})
+
+describe('the call summary without the Brain (wish 8dc2591e)', () => {
+  it('everyone who was in the call may have its transcript summarized — the Brain never switched on', async () => {
+    const { f, id } = await liveDm()
+    await say(f, 'ben', id, 'Wir machen das Angebot fertig.')
+    await f.service.end(f.user('ann'), id)
+    expect(await f.service.recapsForList('ann', [await f.service.get('ann', id)])).toEqual({ [id]: null })
+    expect(await f.service.recapsForList('ben', [await f.service.get('ben', id)])).toEqual({ [id]: null })
+    f.brain.next('Decided: finish the offer.')
+    expect(await f.service.brainRecap('ben', id)).toEqual({ recap: 'Decided: finish the offer.' })
+    expect(f.brain.recaps[0]!.heard).toContain('Ben Example: Wir machen das Angebot fertig.')
+    expect(await f.service.recapsForList('ben', [await f.service.get('ben', id)])).toEqual({ [id]: 'Decided: finish the offer.' })
+    expect(await f.service.recapsForList('ann', [await f.service.get('ann', id)])).toEqual({ [id]: null })
+    expect(await rejection(f.service.brainRecap('cat', id))).toBe('not_found')
+  })
+
+  it('a call with nothing transcribed or written offers no summary', async () => {
+    const { f, id } = await liveDm()
+    await f.service.end(f.user('ann'), id)
+    expect(await f.service.recapsForList('ann', [await f.service.get('ann', id)])).toEqual({})
+    expect(await rejection(f.service.brainRecap('ann', id))).toBe('conflict')
   })
 })
 
