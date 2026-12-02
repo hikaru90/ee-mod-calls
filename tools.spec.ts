@@ -176,7 +176,7 @@ describe('calls.* tools', () => {
     ).rejects.toMatchObject({ code: 'forbidden' })
   })
 
-  it('the Brain in a call: on, an answer shared, off; the recap after the call for whoever switched it on', async () => {
+  it('the Brain in a call: on, an answer shared, off; the recap after the call for whoever was in it', async () => {
     const f = setup()
     const call = await f.service.start(f.user('ann'), {
       contextKind: 'dm',
@@ -226,9 +226,11 @@ describe('calls.* tools', () => {
     expect(await f.tool('calls.brain_recap').handler(f.human('ann'), { call_id: call.id })).toEqual(
       { recap: 'Decided: finish the offer.' },
     )
-    await expect(
-      f.tool('calls.brain_recap').handler(f.human('ben'), { call_id: call.id }),
-    ).rejects.toMatchObject({ code: 'forbidden' })
+    // wish 8dc2591e: everyone who was in the call may have it summarized, not only who switched the Brain on
+    f.brain.next('Decided: finish the offer.')
+    expect(await f.tool('calls.brain_recap').handler(f.human('ben'), { call_id: call.id })).toEqual(
+      { recap: 'Decided: finish the offer.' },
+    )
   })
 
   it('the chat in a call: a person writes and reads it (from a cursor); the agent on its own does neither', async () => {
