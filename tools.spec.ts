@@ -229,6 +229,12 @@ describe('calls.* tools', () => {
     await expect(
       f.tool('calls.brain_recap').handler(f.human('ben'), { call_id: call.id }),
     ).rejects.toMatchObject({ code: 'forbidden' })
+    // Ben did not switch the Brain on: he makes the summary of the whole transcript (wish 8dc2591e).
+    expect(f.tool('calls.transcript_summary').auditClass).toBe('read')
+    f.brain.next('Discussed: the offer.')
+    expect(await f.tool('calls.transcript_summary').handler(f.human('ben'), { call_id: call.id })).toEqual(
+      { summary: 'Discussed: the offer.' },
+    )
   })
 
   it('the chat in a call: a person writes and reads it (from a cursor); the agent on its own does neither', async () => {

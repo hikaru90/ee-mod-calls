@@ -139,7 +139,7 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       module: CALLS_MODULE_ID,
       summary:
         'List video calls, newest first: a person’s calls (DMs, channels, meetings), or for the agent the meetings it started. Each with state, people and times; ' +
-        'for a person also `summaries`: per call they may summarize (they switched the Company Brain on) the summary they made, or null (make one with calls.brain_recap).',
+        'for a person also `summaries`: per ended call they may summarize the summary they made, or null — make one with calls.brain_recap where they switched the Company Brain on, otherwise with calls.transcript_summary (calls with a transcript only).',
       auditClass: 'read',
       inputSchema: listInput,
       permission: { roles: ['admin', 'member', 'agent'] },
@@ -333,6 +333,17 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       permission: { roles: ['admin', 'member', 'agent'] },
       handler: async (ctx, input) =>
         (await service()).brainRecap(personOf(ctx), callInput.parse(input).call_id),
+    },
+    {
+      name: 'calls.transcript_summary',
+      module: CALLS_MODULE_ID,
+      summary:
+        'After a call you were in that has a transcript: a summary of its whole transcript (everything said, and its chat) — for people of the company who were in it and did not switch the Company Brain on (they use calls.brain_recap). Written now, kept for you (calls.list summaries), posted nowhere.',
+      auditClass: 'read',
+      inputSchema: callInput,
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx, input) =>
+        (await service()).transcriptSummary(personOf(ctx), callInput.parse(input).call_id),
     },
     {
       name: 'calls.chat_post',

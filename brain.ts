@@ -192,6 +192,11 @@ export type BrainRecapInput = {
   callTitle: string
   people: string[]
   heard: string
+  /**
+   * The whole transcript of the call, not what the Brain heard (wish 8dc2591e):
+   * the summary any member who was in the call may make when nobody switched the Brain on.
+   */
+  whole?: boolean
 }
 
 /**
@@ -253,17 +258,24 @@ export const BRAIN_RECAP_SYSTEM_PROMPT = [
   'Add no suggestions, opinions, next-step ideas or questions of your own.',
 ].join('\n')
 
+/** The summary of a call's whole transcript (wish 8dc2591e): the same rules as the recap, without "what you heard". */
+export const TRANSCRIPT_SUMMARY_SYSTEM_PROMPT = [
+  'A call is over, and one of the people in it asked for a summary of its transcript.',
+  ...BRAIN_RECAP_SYSTEM_PROMPT.split('\n').slice(1),
+].join('\n')
+
 /**
  * `language`: the asker's language code (user_preference.preferred_language). Wish d0a0c775: the
  * prompt used to name no output language and a drifting model wrote stray Chinese words into
  * recaps; the language is now said explicitly (and the output's script is checked in brain-live).
  */
 export function brainRecapMessages(input: BrainRecapInput, language: string): { role: 'system' | 'user'; content: string }[] {
+  const system = input.whole ? TRANSCRIPT_SUMMARY_SYSTEM_PROMPT : BRAIN_RECAP_SYSTEM_PROMPT
   return [
-    { role: 'system', content: `${BRAIN_RECAP_SYSTEM_PROMPT}\n${outputLanguageInstruction(language)}` },
+    { role: 'system', content: `${system}\n${outputLanguageInstruction(language)}` },
     {
       role: 'user',
-      content: [`Call: ${input.callTitle}`, `People in the call: ${input.people.join(', ')}`, '', 'What was said while you listened:', input.heard].join('\n'),
+      content: [`Call: ${input.callTitle}`, `People in the call: ${input.people.join(', ')}`, '', input.whole ? 'What was said and written in the call:' : 'What was said while you listened:', input.heard].join('\n'),
     },
   ]
 }

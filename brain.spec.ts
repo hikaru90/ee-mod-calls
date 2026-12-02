@@ -245,12 +245,60 @@ describe('Company Brain: the recap after the call', () => {
     await f.service.end(f.user('ann'), id)
     const calls = [await f.service.get('ann', id)]
     expect(await f.service.recapsForList('ann', calls)).toEqual({ [id]: null })
-    expect(await f.service.recapsForList('ben', [await f.service.get('ben', id)])).toEqual({})
+    // Ben did not switch the Brain on: he is offered the summary of the whole transcript (wish 8dc2591e).
+    expect(await f.service.recapsForList('ben', [await f.service.get('ben', id)])).toEqual({ [id]: null })
     f.brain.next('Decided: finish the offer.')
     await f.service.brainRecap('ann', id)
     expect(await f.service.recapsForList('ann', calls)).toEqual({
       [id]: 'Decided: finish the offer.',
     })
+  })
+})
+
+describe('the summary of a call’s whole transcript (wish 8dc2591e)', () => {
+  it('everyone of the company who was in an ended call with a transcript can make one, on request, of everything said', async () => {
+    const { f, id } = await liveDm()
+    await say(f, 'ben', id, 'Wir machen das Angebot fertig.')
+    await f.service.end(f.user('ann'), id)
+    expect(f.brain.recaps).toEqual([])
+    f.brain.next('Discussed: the offer.')
+    expect(await f.service.transcriptSummary('ann', id)).toEqual({ summary: 'Discussed: the offer.' })
+    expect(f.brain.recaps).toHaveLength(1)
+    expect(f.brain.recaps[0]).toMatchObject({ userId: 'ann', whole: true })
+    expect(f.brain.recaps[0]!.heard).toContain('Ben Example: Wir machen das Angebot fertig.')
+  })
+
+  it('is kept per person and listed for the /calls row', async () => {
+    const { f, id } = await liveDm()
+    await say(f, 'ben', id, 'Wir machen das Angebot fertig.')
+    await f.service.end(f.user('ann'), id)
+    const forAnn = [await f.service.get('ann', id)]
+    expect(await f.service.recapsForList('ann', forAnn)).toEqual({ [id]: null })
+    f.brain.next('Ann’s summary.')
+    await f.service.transcriptSummary('ann', id)
+    expect(await f.service.recapsForList('ann', forAnn)).toEqual({ [id]: 'Ann’s summary.' })
+    expect(await f.service.recapsForList('ben', [await f.service.get('ben', id)])).toEqual({ [id]: null })
+  })
+
+  it('not while the call goes on, not without a transcript, not for someone who was not in the call', async () => {
+    const { f, id } = await liveDm()
+    await say(f, 'ben', id, 'Hallo.')
+    expect(await rejection(f.service.transcriptSummary('ann', id))).toBe('conflict') // still going
+    await f.service.end(f.user('ann'), id)
+    expect(await rejection(f.service.transcriptSummary('cat', id))).toBe('not_found')
+    const quiet = await liveDm()
+    await quiet.f.service.end(quiet.f.user('ann'), quiet.id)
+    expect(await rejection(quiet.f.service.transcriptSummary('ann', quiet.id))).toBe('conflict') // no transcript
+    expect(await quiet.f.service.recapsForList('ann', [await quiet.f.service.get('ann', quiet.id)])).toEqual({})
+    expect(f.brain.recaps).toEqual([])
+  })
+
+  it('whoever switched the Brain on keeps the Brain recap, not a transcript summary', async () => {
+    const { f, id } = await liveDm()
+    await f.service.setBrain('ann', id, true)
+    await say(f, 'ben', id, 'Hallo.')
+    await f.service.end(f.user('ann'), id)
+    expect(await rejection(f.service.transcriptSummary('ann', id))).toBe('conflict')
   })
 })
 

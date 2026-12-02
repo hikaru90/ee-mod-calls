@@ -64,13 +64,13 @@ export function createLiveBrain(d: LiveBrainDeps): CallBrain {
           userId: input.userId,
           messages: brainRecapMessages(input, language),
           temperature: 0,
-          task: 'calls.brain_recap',
+          task: input.whole ? 'calls.transcript_summary' : 'calls.brain_recap',
           contentOrigin: 'memory',
         })
         // A letter in a script the language is not written in (and the call did not contain) is refused, never stored.
         return assertOutputScript(replyText(response, 'recap'), {
           language,
-          what: 'call recap',
+          what: input.whole ? 'call summary' : 'call recap',
           source: [input.callTitle, ...input.people, input.heard].join('\n'),
         })
       }),
