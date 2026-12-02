@@ -1,6 +1,7 @@
 import type { CallBrain } from './brain'
 import type { CallContextPort, CallLogPort } from './context-port'
 import type { CallsDirectory } from './store'
+import type { CalendarCallEvents } from '$lib/ports/calendar'
 import { dbBrainAnswerStore } from './brain-db-store'
 import { liveBrain } from './brain-live'
 import { CALLS_CHAT_NOTIFY_CHANNEL, chatSeqOf, dbChatStore } from './chat-db-store'
@@ -8,7 +9,7 @@ import { CALLS_NOTIFY_CHANNEL, dbCallsStore } from './db-store'
 import { CallsError } from './errors'
 import { CallsHub } from './hub'
 import { liveRoomControl, livekitConfig } from './livekit'
-import { createCallsService, type CallSpeech, type CallsService } from './service'
+import { createCallsService, type CallsCalendar, type CallSpeech, type CallsService } from './service'
 import { RING_TIMEOUT_MS } from './state'
 import { dbTranscriptStore } from './transcript-db-store'
 
@@ -77,6 +78,31 @@ async function brainCall<T>(fn: () => Promise<T>): Promise<T> {
     throw err
   }
 }
+/**
+ * Wish 1f63200c: a call set up here goes into its host's calendar through Calendar's
+ * `calendar.call-events` port, looked up on every use. Calendar not installed or switched off
+ * (`port_unavailable`) is a real state of a server, said as 'off'; Calendar's refusal is thrown
+ * with its sentence (the service reports it with the call).
+ */
+export const CALENDAR_CALL_EVENTS_PORT = 'calendar.call-events'
+export function calendarOverPort(get: <T>(name: string) => Promise<T>): CallsCalendar {
+  return {
+    async place(userId, event) {
+      const { KernelError } = await import('$lib/kernel/errors')
+      let port: CalendarCallEvents
+      try {
+        port = await get<CalendarCallEvents>(CALENDAR_CALL_EVENTS_PORT)
+      } catch (err) {
+        if (err instanceof KernelError && err.code === 'port_unavailable') return 'off'
+        throw err
+      }
+      const out = await port.place(userId, event)
+      if (!out.ok) throw new Error(`Calendar: ${out.message}`)
+      return 'placed'
+    },
+  }
+}
+
 const liveCallBrain: CallBrain = {
   answer: (input) => brainCall(() => liveBrain.answer(input)),
   recap: (input) => brainCall(() => liveBrain.recap(input)),
@@ -102,6 +128,7 @@ export function callsService(ports: CallsPorts): Promise<CallsService> {
       brain: liveCallBrain,
       brainAnswers: dbBrainAnswerStore(db),
       chat: dbChatStore(db),
+      calendar: calendarOverPort((await import('$lib/module-host/ports')).getPort),
       contexts: ports.contexts,
       log: ports.log,
       directory: await liveDirectory(),

@@ -146,4 +146,33 @@ describe('NewCallForm', () => {
     await expect.element(page.getByTestId('new-call-error')).toHaveTextContent('the start time is in the past')
     await expect.element(guests()).toBeVisible()
   })
+
+  describe('after setting it up (wish 1f63200c)', () => {
+    it('a call that is on now: Join opens it for me', async () => {
+      const onjoin = vi.fn()
+      mount({ onjoin, onschedule: vi.fn(async () => result({ calendar: { state: 'placed' } })) })
+      await guests().fill('kunde@example.org')
+      await page.getByTestId('new-call-submit').click()
+      await page.getByTestId('new-call-join').click()
+      expect(onjoin).toHaveBeenCalledWith(expect.objectContaining({ id: 'call-1' }))
+      await expect.element(page.getByTestId('new-call-calendar')).toHaveTextContent('In your calendar')
+    })
+
+    it('booked for later: no Join yet — it is in the calendar, where its event has the Join', async () => {
+      mount({ onjoin: vi.fn(), onschedule: vi.fn(async () => result({ calendar: { state: 'placed' } })) })
+      await guests().fill('kunde@example.org')
+      await page.getByLabelText('Later').click()
+      await page.getByLabelText('Starts').fill('2030-01-01T10:00')
+      await page.getByTestId('new-call-submit').click()
+      await expect.element(page.getByTestId('new-call-calendar')).toBeVisible()
+      expect(page.getByTestId('new-call-join').elements()).toHaveLength(0)
+    })
+
+    it('the calendar refused: the call stands and the sentence says why it is not in the calendar', async () => {
+      mount({ onjoin: vi.fn(), onschedule: vi.fn(async () => result({ calendar: { state: 'failed', error: 'Calendar: store down' } })) })
+      await guests().fill('kunde@example.org')
+      await page.getByTestId('new-call-submit').click()
+      await expect.element(page.getByTestId('new-call-calendar')).toHaveTextContent('Not added to your calendar: Calendar: store down')
+    })
+  })
 })

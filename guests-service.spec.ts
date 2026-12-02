@@ -270,3 +270,53 @@ describe('the guest link', () => {
     expect((await f.service.guestCall(token)).participants.find((p) => p.guest)?.inRoom).toBe(false)
   })
 })
+
+describe('a call set up here lands in the calendar (wish 1f63200c)', () => {
+  it('booked: placed as an event of its host at its slot, with the invited colleagues', async () => {
+    const f = fixture()
+    const startsAt = new Date(f.clock.now().getTime() + min(120))
+    const out = await f.service.schedule(f.user('ann'), { userIds: ['ben'], guests: ['kunde@example.org'], startsAt, durationMinutes: 30, title: 'Kick-off', timeZone: 'Europe/Berlin' })
+    expect(f.calendar.placed).toEqual([
+      {
+        userId: 'ann',
+        event: {
+          callId: out.call.id,
+          title: 'Kick-off',
+          startsAt,
+          endsAt: new Date(startsAt.getTime() + min(30)),
+          timeZone: 'Europe/Berlin',
+          memberIds: ['ben'],
+        },
+      },
+    ])
+    expect(out.calendar).toEqual({ state: 'placed' })
+  })
+
+  it('Call now too: the instant call is in the host’s calendar from now', async () => {
+    const f = fixture()
+    const out = await f.service.schedule(f.user('ann'), { inviteLater: true, timeZone: 'UTC' })
+    expect(f.calendar.placed.map((p) => p.event.callId)).toEqual([out.call.id])
+    expect(f.calendar.placed[0]!.event.startsAt).toEqual(f.clock.now())
+  })
+
+  it('Calendar not running: the call is set up all the same, and the result says it is not in a calendar', async () => {
+    const f = fixture()
+    f.calendar.off = true
+    const out = await f.service.schedule(f.user('ann'), { guests: ['kunde@example.org'], timeZone: 'UTC' })
+    expect(out.calendar).toEqual({ state: 'off' })
+    expect(out.call.state).toBe('scheduled')
+  })
+
+  it('the calendar refusing: the call stays, and the result names why it is not in the calendar', async () => {
+    const f = fixture()
+    f.calendar.refuse = 'calendar store is down'
+    const out = await f.service.schedule(f.user('ann'), { guests: ['kunde@example.org'], timeZone: 'UTC' })
+    expect(out.calendar).toEqual({ state: 'failed', error: 'calendar store is down' })
+  })
+
+  it('a call booked from a calendar event is not placed again (the event already carries it)', async () => {
+    const f = fixture()
+    await f.service.schedule(f.user('ann'), { guests: ['kunde@example.org'], timeZone: 'UTC', fromCalendarEvent: true })
+    expect(f.calendar.placed).toEqual([])
+  })
+})

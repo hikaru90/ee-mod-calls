@@ -13,6 +13,7 @@ import type {
   CallBrainDto,
   BrainAnswerDto,
   CallTokenDto,
+  CallCalendarPlacement,
 } from '$lib/calls/wire'
 import {
   brainListening,
@@ -143,6 +144,8 @@ export type CallsDeps = {
   brainAnswers: BrainAnswerStore
   /** The call's chat (./chat.ts): what the people in it write to each other. */
   chat: CallChatStore
+  /** Wish 1f63200c: places a call set up here in its host's calendar (Calendar's port in the live wiring). */
+  calendar: CallsCalendar
   now?: () => Date
   newId?: () => string
 }
@@ -187,6 +190,22 @@ export const MAX_CHUNK_AGE_MS = 6 * 60 * 60_000
 /** A chunk recorded before the call ended is still taken this long after it ended (the last chunk, a retry). */
 export const LATE_CHUNK_MS = 30 * 60_000
 
+/** A call set up here, as its host's calendar event (wish 1f63200c). */
+export type CallCalendarEvent = {
+  callId: string
+  title: string
+  startsAt: Date
+  endsAt: Date
+  timeZone: string
+  /** The colleagues invited: guests of the event, so it is in their calendars too. */
+  memberIds: string[]
+}
+
+/** Calendar as Calls reaches it: 'off' when Calendar is not running on this server; a refusal throws. */
+export type CallsCalendar = {
+  place(userId: string, event: CallCalendarEvent): Promise<'placed' | 'off'>
+}
+
 /** What Calls needs from company mail (companyMail() from $lib/server/mail in the live wiring). */
 export type CallsMail = {
   isConfigured(): Promise<boolean>
@@ -214,6 +233,8 @@ export type ScheduleInput = {
   inviteLater?: boolean
   /** The host's IANA time zone: the invitation shows times in it. */
   timeZone: unknown
+  /** Booked for a calendar event (Calendar's Add call): the event already carries it, so it is not placed again. */
+  fromCalendarEvent?: boolean
 }
 
 /** What a LiveKit webhook means for a call (webhook.ts maps the signed event to this). */
@@ -379,6 +400,19 @@ export function createCallsService(d: CallsDeps) {
     const heard = heardSegments(rec, await d.transcripts.list(rec.call.id), at)
     const written = heardChat(rec, await allChat(rec.call.id), at)
     return heardTranscriptText(mergeTurns(heardTurns(heard), chatTurns(written)), new Date(view.answeredAt ?? view.startedAt))
+  }
+
+  /**
+   * Wish 1f63200c: the call set up here goes into its host's calendar. The call stands
+   * whatever the calendar says: a refusal is reported in the result (and logged), never swallowed.
+   */
+  async function placeInCalendar(userId: string, event: CallCalendarEvent): Promise<CallCalendarPlacement> {
+    try {
+      return { state: await d.calendar.place(userId, event) }
+    } catch (err) {
+      console.error('[calls] placing a call in its host’s calendar failed', { callId: event.callId, err })
+      return { state: 'failed', error: err instanceof Error ? err.message : String(err) }
+    }
   }
 
   /** Whether this member joined the call (who may read its transcript and have it summarized). */
@@ -897,7 +931,17 @@ export function createCallsService(d: CallsDeps) {
       const res = await d.store.insert(rec)
       if (!res.ok) throw new Error(`calls: a meeting insert was refused as a context clash (${id})`)
       const sent = await sendInvitations(rec, host, guests, links, timeZone)
-      return { call: dto(rec, people), ...sent }
+      const calendar = input.fromCalendarEvent
+        ? undefined
+        : await placeInCalendar(host.id, {
+            callId: id,
+            title,
+            startsAt: window.start,
+            endsAt: window.end,
+            timeZone,
+            memberIds: invitees,
+          })
+      return { call: dto(rec, people), ...sent, ...(calendar ? { calendar } : {}) }
     },
 
     /**

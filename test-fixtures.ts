@@ -4,7 +4,7 @@ import { MemoryBrainAnswerStore } from './brain'
 import { MemoryChatStore } from './chat'
 import { livekitConfig, type RoomControl } from './livekit'
 import { MemoryCallsDirectory, MemoryCallsStore } from './memory-store'
-import { createCallsService, type CallsDeps, type CallSpeech } from './service'
+import { createCallsService, type CallCalendarEvent, type CallsDeps, type CallSpeech } from './service'
 import { MemoryTranscriptStore } from './transcript'
 
 export const TEST_LIVEKIT_ENV = {
@@ -103,6 +103,12 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     tick: (ms: number) => (t += ms),
     now: () => new Date(t),
   }
+  /** Calendar, faked (wish 1f63200c): every call placed; `off` = not running; `refuse` = its refusal. */
+  const calendar = {
+    placed: [] as { userId: string; event: CallCalendarEvent }[],
+    off: false,
+    refuse: null as string | null,
+  }
   const env = opts.env ?? TEST_LIVEKIT_ENV
   const deps: CallsDeps = {
     store,
@@ -133,10 +139,18 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     },
     brainAnswers,
     chat,
+    calendar: {
+      async place(userId, event) {
+        if (calendar.off) return 'off'
+        if (calendar.refuse) throw new Error(calendar.refuse)
+        calendar.placed.push({ userId, event })
+        return 'placed'
+      },
+    },
     now: clock.now,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
   }
   const service = createCallsService(deps)
   const user = (userId: string) => ({ kind: 'user' as const, userId })
-  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, chat }
+  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, chat, calendar }
 }

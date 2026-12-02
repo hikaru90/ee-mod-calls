@@ -24,6 +24,8 @@ export function callsSchedulerPort(): CallsScheduler {
             durationMinutes: input.durationMinutes,
             externalUrl: input.externalUrl,
             timeZone: input.timeZone,
+            // The event booking it already carries the call (wish 1f63200c: no second event).
+            fromCalendarEvent: true,
           },
         )
         return { ok: true, callId: out.call.id, invited: out.invitations.length }

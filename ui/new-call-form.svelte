@@ -9,6 +9,7 @@
   import { Label } from '$lib/components/ui/label'
   import UserAvatar from '$lib/components/user-avatar.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
+  import { m } from '$lib/paraglide/messages.js'
 
   /**
    * New call (Contribute proposal 844bab56). The default way is our own call
@@ -27,6 +28,7 @@
     ownCallsAvailable,
     onschedule,
     ondone,
+    onjoin,
   }: {
     /** Colleagues who can be invited (not me). */
     people: Person[]
@@ -34,6 +36,8 @@
     ownCallsAvailable: boolean
     onschedule: (input: ScheduleCall) => Promise<ScheduleResult>
     ondone: () => void
+    /** Wish 1f63200c: join the call I just started (its call tab). */
+    onjoin: (call: ScheduleResult['call']) => void
   } = $props()
 
   const DURATIONS = [15, 30, 45, 60, 90, 120]
@@ -165,6 +169,18 @@
           · {startFmt.format(new Date(done.call.scheduledStart))}{/if}
       </p>
     </div>
+    {#if done.calendar}
+      <p
+        class={['text-sm', done.calendar.state === 'failed' ? 'text-destructive' : 'text-muted-foreground']}
+        data-testid="new-call-calendar"
+      >
+        {done.calendar.state === 'placed'
+          ? m.calls_new_in_calendar()
+          : done.calendar.state === 'off'
+            ? m.calls_new_calendar_off()
+            : m.calls_new_calendar_failed({ error: done.calendar.error })}
+      </p>
+    {/if}
     {#if !done.mailConfigured && done.invitations.length > 0}
       <p
         class="rounded-lg border border-border bg-foreground/[0.03] px-3 py-2 text-sm"
@@ -217,8 +233,16 @@
         agent={error.agent}
         attempted="Setting up a call in the New call dialog"
       />{/if}
-    <div class="flex justify-end">
-      <Button type="button" onclick={ondone} data-testid="new-call-done">Done</Button>
+    <div class="flex justify-end gap-2">
+      {#if when === 'now' && !done.call.externalUrl}
+        <Button
+          type="button"
+          class="bg-emerald-600 text-white hover:bg-emerald-700"
+          onclick={() => done && onjoin(done.call)}
+          data-testid="new-call-join">{m.calls_new_join()}</Button
+        >
+      {/if}
+      <Button type="button" variant={when === 'now' && !done.call.externalUrl ? 'outline' : 'default'} onclick={ondone} data-testid="new-call-done">Done</Button>
     </div>
   </div>
 {:else}

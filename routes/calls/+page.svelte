@@ -448,6 +448,10 @@
         ownCallsAvailable={data.notConfigured === null}
         onschedule={scheduleCall}
         ondone={() => (newOpen = false)}
+        onjoin={(c) => {
+          newOpen = false
+          joinCall(c)
+        }}
       />
     {/key}
   </Dialog.Content>
