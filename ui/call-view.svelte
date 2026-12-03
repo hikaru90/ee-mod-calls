@@ -182,15 +182,12 @@
     mine && active.inCall && (brain ? brain.listening : active.call?.brain.listening === true),
   )
   const brainBy = $derived(mine ? (active.call?.brain.byName ?? null) : null)
-  /**
-   * I was in the call and it is over for me: offer the summary (wish 8dc2591e) when the call was
-   * transcribed or I had the Brain listening (the server says so if nothing was said or it still goes on).
-   */
+  /** I am out of the call and switched the Brain on in it: offer the recap (the server says so if the call still goes on). */
   const recapOffered = $derived(
     brainRecap !== null &&
       mine &&
       (s.ended === 'call_over' || s.ended === 'hung_up') &&
-      (active.call?.transcriptionOff === null || (active.call?.brain.turnedOnBy.includes(me) ?? false)),
+      (active.call?.brain.turnedOnBy.includes(me) ?? false),
   )
 
   async function hangUp() {

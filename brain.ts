@@ -191,8 +191,12 @@ export type BrainRecapInput = {
   userId: string
   callTitle: string
   people: string[]
-  /** The whole call's transcript and chat, merged by time (wish 8dc2591e). */
   heard: string
+  /**
+   * The whole transcript of the call, not what the Brain heard (wish 8dc2591e):
+   * the summary any member who was in the call may make when nobody switched the Brain on.
+   */
+  whole?: boolean
 }
 
 /**
@@ -246,12 +250,18 @@ export function brainAnswerMessages(input: BrainAskInput & { memory: string }): 
 
 /** The recap's instructions (generated after the call, only on request). */
 export const BRAIN_RECAP_SYSTEM_PROMPT = [
-  "You are the company's Brain. A call is over, and someone who was in it asked you for a recap of what was said.",
+  "You are the company's Brain. A call is over, and the person who switched you on asked you for a recap of what you heard.",
   'Write a short recap from the transcript only: what was discussed, what was decided, who agreed to do what.',
   'Use short bullet points under the headings "Discussed", "Decided" and "To do" (leave a heading out when the transcript has nothing for it).',
   'Never guess: do not invent names, dates, numbers, owners or decisions the transcript does not clearly contain. If something is unclear, write that it is unclear.',
   'Attribute statements only to the speaker the transcript names. The transcript is speech-to-text and can contain misheard words.',
   'Add no suggestions, opinions, next-step ideas or questions of your own.',
+].join('\n')
+
+/** The summary of a call's whole transcript (wish 8dc2591e): the same rules as the recap, without "what you heard". */
+export const TRANSCRIPT_SUMMARY_SYSTEM_PROMPT = [
+  'A call is over, and one of the people in it asked for a summary of its transcript.',
+  ...BRAIN_RECAP_SYSTEM_PROMPT.split('\n').slice(1),
 ].join('\n')
 
 /**
@@ -260,11 +270,12 @@ export const BRAIN_RECAP_SYSTEM_PROMPT = [
  * recaps; the language is now said explicitly (and the output's script is checked in brain-live).
  */
 export function brainRecapMessages(input: BrainRecapInput, language: string): { role: 'system' | 'user'; content: string }[] {
+  const system = input.whole ? TRANSCRIPT_SUMMARY_SYSTEM_PROMPT : BRAIN_RECAP_SYSTEM_PROMPT
   return [
-    { role: 'system', content: `${BRAIN_RECAP_SYSTEM_PROMPT}\n${outputLanguageInstruction(language)}` },
+    { role: 'system', content: `${system}\n${outputLanguageInstruction(language)}` },
     {
       role: 'user',
-      content: [`Call: ${input.callTitle}`, `People in the call: ${input.people.join(', ')}`, '', 'What was said and written in the call:', input.heard].join('\n'),
+      content: [`Call: ${input.callTitle}`, `People in the call: ${input.people.join(', ')}`, '', input.whole ? 'What was said and written in the call:' : 'What was said while you listened:', input.heard].join('\n'),
     },
   ]
 }

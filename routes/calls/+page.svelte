@@ -426,8 +426,17 @@
             {/if}
             {#if c.id in data.summaries}
               <div class="basis-full pl-11">
-                <CallRowSummary callId={c.id} recap={data.summaries[c.id]} client={brainApi} />
+                <CallRowSummary
+                  callId={c.id}
+                  recap={data.summaries[c.id]}
+                  kind={c.brain.turnedOnBy.includes(data.me) ? 'brain' : 'transcript'}
+                  client={brainApi}
+                />
               </div>
+            {:else if (c.state === 'ended' || c.state === 'missed' || c.state === 'declined') && !data.transcripts[c.id] && c.participants.some((p) => p.userId === data.me && p.joinedAt !== null)}
+              <p class="basis-full pl-11 text-xs text-muted-foreground" data-testid="calls-summary-none">
+                No transcript for this call
+              </p>
             {/if}
           </li>
         {/each}

@@ -6,16 +6,24 @@
   import type { ShownError } from '$lib/errors/agent-report'
 
   /**
-   * A /calls row's summary (wishes 397dfda6, 8dc2591e): for whoever was in the
-   * call, "Make summary" writes the recap of what was said and written
+   * A /calls row's summary (wish 397dfda6): for whoever switched the Company
+   * Brain on in the call, "Make summary" writes the recap of what it heard
    * (calls.brain_recap, kept for them) and the row shows it from then on —
-   * collapsed under "Summary". Only they see it.
+   * collapsed under "Summary". Only they see it. `kind` 'transcript' (wish
+   * 8dc2591e): anyone else who was in a call with a transcript summarizes the
+   * whole transcript (calls.transcript_summary).
    */
   let {
     callId,
     recap: initial,
+    kind = 'brain',
     client,
-  }: { callId: string; recap: string | null; client: Pick<BrainClient, 'brainRecap'> } = $props()
+  }: {
+    callId: string
+    recap: string | null
+    kind?: 'brain' | 'transcript'
+    client: Pick<BrainClient, 'brainRecap' | 'transcriptSummary'>
+  } = $props()
 
   // svelte-ignore state_referenced_locally
   let recap = $state<string | null>(initial)
@@ -27,7 +35,7 @@
     busy = true
     problem = null
     try {
-      recap = await client.brainRecap(callId)
+      recap = kind === 'brain' ? await client.brainRecap(callId) : await client.transcriptSummary(callId)
       open = true
     } catch (err) {
       problem = shownProblemOf(err)
@@ -54,7 +62,9 @@
       >
         {recap}
       </p>
-      <p class="text-xs text-muted-foreground">From the Company Brain · only you see it</p>
+      <p class="text-xs text-muted-foreground">
+        {kind === 'brain' ? 'From the Company Brain' : 'From the call’s transcript'} · only you see it
+      </p>
     {/if}
   {:else}
     <button
@@ -73,7 +83,7 @@
       testid="calls-summary-problem"
       error={problem.error}
       agent={problem.agent}
-      attempted="Writing the Company Brain summary of a call"
+      attempted={kind === 'brain' ? 'Writing the Company Brain summary of a call' : 'Writing the summary of a call'}
     />
   {/if}
 </div>

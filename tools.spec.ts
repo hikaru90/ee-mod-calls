@@ -176,7 +176,7 @@ describe('calls.* tools', () => {
     ).rejects.toMatchObject({ code: 'forbidden' })
   })
 
-  it('the Brain in a call: on, an answer shared, off; the recap after the call for whoever was in it', async () => {
+  it('the Brain in a call: on, an answer shared, off; the recap after the call for whoever switched it on', async () => {
     const f = setup()
     const call = await f.service.start(f.user('ann'), {
       contextKind: 'dm',
@@ -226,10 +226,14 @@ describe('calls.* tools', () => {
     expect(await f.tool('calls.brain_recap').handler(f.human('ann'), { call_id: call.id })).toEqual(
       { recap: 'Decided: finish the offer.' },
     )
-    // wish 8dc2591e: everyone who was in the call may have it summarized, not only who switched the Brain on
-    f.brain.next('Decided: finish the offer.')
-    expect(await f.tool('calls.brain_recap').handler(f.human('ben'), { call_id: call.id })).toEqual(
-      { recap: 'Decided: finish the offer.' },
+    await expect(
+      f.tool('calls.brain_recap').handler(f.human('ben'), { call_id: call.id }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    // Ben did not switch the Brain on: he makes the summary of the whole transcript (wish 8dc2591e).
+    expect(f.tool('calls.transcript_summary').auditClass).toBe('read')
+    f.brain.next('Discussed: the offer.')
+    expect(await f.tool('calls.transcript_summary').handler(f.human('ben'), { call_id: call.id })).toEqual(
+      { summary: 'Discussed: the offer.' },
     )
   })
 

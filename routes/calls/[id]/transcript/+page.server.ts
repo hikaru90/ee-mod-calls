@@ -11,7 +11,11 @@ export const load = (async ({ locals, params }) => {
   const { liveCallsService } = await import('../../../../live')
   const { CallsError } = await import('../../../../index')
   try {
-    return { me: locals.user.id, ...(await (await liveCallsService()).transcript(locals.user.id, params.id)) }
+    const service = await liveCallsService()
+    const view = await service.transcript(locals.user.id, params.id)
+    /** My kept summary of the whole transcript (wish 8dc2591e), or null; absent: none offered. */
+    const summaries = await service.recapsForList(locals.user.id, [view.call])
+    return { me: locals.user.id, ...view, summary: params.id in summaries ? summaries[params.id]! : undefined }
   } catch (err) {
     if (err instanceof CallsError && err.code === 'not_found') throw error(404, 'Call not found')
     if (err instanceof CallsError && err.code === 'forbidden') throw error(403, err.message)

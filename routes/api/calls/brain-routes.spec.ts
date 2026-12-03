@@ -60,7 +60,7 @@ describe('/api/calls/[id]/brain*', () => {
     expect((await askRoute.POST(ev(as('ben', { params: { id }, request: json({ question: 'Noch da?' }) })))).status).toBe(409)
     expect((await recapRoute.POST(ev(as('ann', { params: { id } })))).status).toBe(409) // still going
     await f.service.end(f.user('ann'), id)
-    expect((await recapRoute.POST(ev(as('ben', { params: { id } })))).status).toBe(409) // nothing transcribed or written
+    expect((await recapRoute.POST(ev(as('ben', { params: { id } })))).status).toBe(403)
   })
 
   it('a bad body is a 400', async () => {

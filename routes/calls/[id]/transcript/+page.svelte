@@ -14,6 +14,7 @@
   import type { PageProps } from '$lib/module-kit/types'
   import { docTitle } from '$lib/shell/title'
   import BrainRecap from '../../../../ui/brain-recap.svelte'
+  import CallRowSummary from '../../../../ui/call-row-summary.svelte'
   import { recapImportHref } from '../../../../ui/recap-import'
 
   /**
@@ -127,6 +128,11 @@
       {#if deleteError}
         <ErrorNotice error={deleteError.error} agent={deleteError.agent} attempted="Deleting a call transcript" />
       {/if}
+    {/if}
+    {#if !recapOffered && data.summary !== undefined}
+      <CallRowSummary callId={data.call.id} recap={data.summary} kind="transcript" client={brainApi} />
+    {:else if !live && !recapOffered && turns.length === 0}
+      <p class="text-xs text-muted-foreground" data-testid="calls-summary-none">No transcript for this call</p>
     {/if}
     {#if recapOffered}
       <BrainRecap
