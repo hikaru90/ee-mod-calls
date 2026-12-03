@@ -1,6 +1,7 @@
 import type { ActiveCall } from './active-call.svelte'
 import { problemOf, shownProblemOf, type LiveCallClient } from '$lib/calls/client'
 import type { ShownError } from '$lib/errors/agent-report'
+import { m } from '$lib/paraglide/messages.js'
 import { clipHasSpeechLevelSound, decodeClip } from '$lib/voice/clip-speech'
 
 /**
@@ -165,7 +166,7 @@ export class CallTranscription {
     } catch (err) {
       this.#problem = shownProblemOf(
         err,
-        `Your transcription could not be turned ${on ? 'on' : 'off'}: `,
+        on ? m.calls_view_transcription_on_failed() : m.calls_view_transcription_off_failed(),
       )
     } finally {
       this.#pending = null
@@ -188,7 +189,9 @@ export class CallTranscription {
     } catch (err) {
       this.#problem = shownProblemOf(
         err,
-        `The call's transcription could not be turned ${on ? 'on' : 'off'}: `,
+        on
+          ? m.calls_view_call_transcription_on_failed()
+          : m.calls_view_call_transcription_off_failed(),
       )
     } finally {
       this.#pendingCall = null
@@ -277,7 +280,9 @@ export class CallTranscription {
       clip = await clipping
     } catch (err) {
       this.#problem = {
-        error: `A part of your transcript was not recorded: ${err instanceof Error ? err.message : String(err)}`,
+        error: m.calls_view_transcript_not_recorded({
+          error: err instanceof Error ? err.message : String(err),
+        }),
         agent: null,
       }
       return
@@ -297,12 +302,13 @@ export class CallTranscription {
       this.#droppedUnsent++
     }
     this.#unsent = kept
-    const lost =
-      this.#droppedUnsent > 0
-        ? ` ${this.#droppedUnsent} older part${this.#droppedUnsent === 1 ? ' was' : 's were'} given up (too many unsent).`
-        : ''
+    const dropped =
+      this.#droppedUnsent === 1
+        ? m.calls_view_transcript_dropped_one
+        : m.calls_view_transcript_dropped_many
+    const lost = this.#droppedUnsent > 0 ? ` ${dropped({ count: this.#droppedUnsent })}` : ''
     this.#problem = {
-      error: `A part of your transcript was not saved yet: ${this.#lastFailure}. It is kept — retry to send it again.${lost}`,
+      error: `${m.calls_view_transcript_not_saved({ error: this.#lastFailure })}${lost}`,
       agent: this.#lastFailureAgent,
     }
   }
@@ -342,7 +348,7 @@ export class CallTranscription {
       this.#lastFailureAgent = problem.agent
       if (ageMs !== undefined) {
         this.#problem = {
-          error: `A part of your transcript was not saved yet: ${problem.message}. It is kept — retry to send it again.`,
+          error: m.calls_view_transcript_not_saved({ error: problem.message }),
           agent: problem.agent,
         }
       }

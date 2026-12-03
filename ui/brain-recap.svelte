@@ -2,6 +2,7 @@
   import type { BrainClient } from '$lib/calls/client'
   import { shownProblemOf } from '$lib/calls/client'
   import ErrorNotice from '$lib/components/error-notice.svelte'
+  import { m } from '$lib/paraglide/messages.js'
   import type { ShownError } from '$lib/errors/agent-report'
 
   /**
@@ -51,7 +52,7 @@
       ]}
     >
       <p class={['text-xs', tone === 'dark' ? 'text-neutral-400' : 'text-muted-foreground']}>
-        Recap from the Company Brain · only you see it
+        {m.calls_recap_heading()}
       </p>
       <p class="mt-2 whitespace-pre-wrap" data-testid="call-brain-recap-text">{recap}</p>
       {#if importHref}
@@ -65,19 +66,18 @@
                 ? 'bg-white text-neutral-900 hover:bg-white/90'
                 : 'bg-foreground text-background hover:bg-foreground/90',
             ]}
-            data-testid="call-brain-recap-import">Import into the brain</a
+            data-testid="call-brain-recap-import">{m.calls_recap_import()}</a
           >
           <!-- eslint-enable svelte/no-navigation-without-resolve -->
           <span class={['text-xs', tone === 'dark' ? 'text-neutral-400' : 'text-muted-foreground']}
-            >The assistant lists notes, tasks and projects first — nothing is saved until you say OK.</span
+            >{m.calls_recap_import_hint()}</span
           >
         </div>
       {/if}
     </div>
   {:else}
     <p class={['text-sm', tone === 'dark' ? 'text-neutral-400' : 'text-muted-foreground']}>
-      You switched the Company Brain on in this call. It can recap what it heard — for you only,
-      nothing is posted.
+      {m.calls_recap_offer()}
     </p>
     <button
       type="button"
@@ -89,7 +89,7 @@
       ]}
       disabled={busy}
       data-testid="call-brain-recap-button"
-      onclick={generate}>{busy ? 'Writing the recap…' : 'Recap this call'}</button
+      onclick={generate}>{busy ? m.calls_recap_writing() : m.calls_recap_button()}</button
     >
   {/if}
   {#if problem}

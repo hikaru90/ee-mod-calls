@@ -1,6 +1,7 @@
 import type { CallChatMessageDto, ChatClient } from '$lib/calls/client'
 import { shownProblemOf } from '$lib/calls/client'
 import type { ShownError } from '$lib/errors/agent-report'
+import { m } from '$lib/paraglide/messages.js'
 
 /**
  * The chat of the call I am in (proposal bb05b451), a member's or a guest's
@@ -59,7 +60,7 @@ export class CallChat {
   /** Lines from others I have not seen (0 while the panel is open). */
   get unread(): number {
     if (this.#open) return 0
-    return this.#messages.filter((m) => m.seq > this.#seen && m.authorId !== this.opts.me).length
+    return this.#messages.filter((line) => line.seq > this.#seen && line.authorId !== this.opts.me).length
   }
 
   /** Called after every change of the lines. */
@@ -107,7 +108,7 @@ export class CallChat {
       this.#problem = null
       return true
     } catch (err) {
-      this.#problem = shownProblemOf(err, 'Not sent: ')
+      this.#problem = shownProblemOf(err, m.calls_chat_not_sent())
       return false
     } finally {
       this.#sending = false
@@ -125,7 +126,7 @@ export class CallChat {
       this.#problem = null
       return true
     } catch (err) {
-      this.#problem = shownProblemOf(err, 'Image not sent: ')
+      this.#problem = shownProblemOf(err, m.calls_chat_image_not_sent())
       return false
     } finally {
       this.#sending = false
@@ -154,14 +155,14 @@ export class CallChat {
         }
       } catch (err) {
         console.error('[calls] reading the call chat failed', err)
-        this.#problem = shownProblemOf(err, 'The chat could not be loaded: ')
+        this.#problem = shownProblemOf(err, m.calls_chat_load_failed())
       }
     })
     return this.#reading
   }
 
   #merge(lines: readonly CallChatMessageDto[]): void {
-    const fresh = lines.filter((m) => !this.#messages.some((x) => x.seq === m.seq))
+    const fresh = lines.filter((line) => !this.#messages.some((x) => x.seq === line.seq))
     if (fresh.length === 0) return
     this.#messages = [...this.#messages, ...fresh].sort((a, b) => a.seq - b.seq)
     if (this.#open) this.#seen = this.cursor

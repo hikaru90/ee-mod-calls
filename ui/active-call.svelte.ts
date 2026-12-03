@@ -9,7 +9,6 @@ import {
 import { problemOf, type CallDto, type CallsClient } from '$lib/calls/client'
 import {
   DEVICE_KINDS,
-  deviceNoun,
   deviceOptions,
   emptyDeviceLists,
   readRemembered,
@@ -21,6 +20,7 @@ import {
   type DeviceStorage,
 } from '$lib/calls/devices'
 import { DEFAULT_MEDIA, readMedia, saveMedia, type MediaSettings } from '$lib/calls/media-settings'
+import { m } from '$lib/paraglide/messages.js'
 import { nextSpeaker } from './layout'
 import { MediaError, type CallRoom, type RoomSignal } from './room'
 
@@ -257,7 +257,13 @@ export class ActiveCall {
       await room.switchDevice(kind, id)
     } catch (err) {
       const label = this.#devices[kind].find((d) => d.id === id)?.label ?? id
-      this.#deviceProblem = `Could not switch the ${deviceNoun(kind).toLowerCase()} to ${label}: ${err instanceof Error ? err.message : String(err)}`
+      const error = err instanceof Error ? err.message : String(err)
+      this.#deviceProblem =
+        kind === 'audioinput'
+          ? m.calls_device_switch_failed_audioinput({ label, error })
+          : kind === 'audiooutput'
+            ? m.calls_device_switch_failed_audiooutput({ label, error })
+            : m.calls_device_switch_failed_videoinput({ label, error })
       return
     }
     this.#selected = { ...this.#selected, [kind]: id }
@@ -277,7 +283,9 @@ export class ActiveCall {
     try {
       await room.applyMedia(next)
     } catch (err) {
-      this.#deviceProblem = `Could not change the call quality: ${err instanceof Error ? err.message : String(err)}`
+      this.#deviceProblem = m.calls_device_quality_failed({
+        error: err instanceof Error ? err.message : String(err),
+      })
       return
     }
     this.#media = next
@@ -297,7 +305,9 @@ export class ActiveCall {
       infos = await media.enumerateDevices()
     } catch (err) {
       console.error('[calls] listing media devices failed', err)
-      this.#deviceProblem = `Could not list your devices: ${err instanceof Error ? err.message : String(err)}`
+      this.#deviceProblem = m.calls_device_list_failed({
+        error: err instanceof Error ? err.message : String(err),
+      })
       return
     }
     const lists = deviceOptions(infos)

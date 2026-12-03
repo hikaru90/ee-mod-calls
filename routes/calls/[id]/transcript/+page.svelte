@@ -12,6 +12,7 @@
   import PageHeader from '$lib/components/page/page-header.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
   import type { PageProps } from '$lib/module-kit/types'
+  import { m } from '$lib/paraglide/messages.js'
   import { docTitle } from '$lib/shell/title'
   import BrainRecap from '../../../../ui/brain-recap.svelte'
   import CallRowSummary from '../../../../ui/call-row-summary.svelte'
@@ -56,7 +57,7 @@
       confirmingDelete = false
       await invalidateAll()
     } catch (err) {
-      deleteError = shownProblemOf(err, 'The transcript was not deleted: ')
+      deleteError = shownProblemOf(err, m.calls_transcript_not_deleted_prefix())
     } finally {
       deleting = false
     }
@@ -79,10 +80,10 @@
   {/if}
 {/snippet}
 
-<svelte:head><title>{docTitle(`Transcript: ${data.call.title}`, 'Calls')}</title></svelte:head>
+<svelte:head><title>{docTitle(m.calls_transcript_doc_title({ title: data.call.title }), m.calls_list_title())}</title></svelte:head>
 
 <PageFrame testid="call-transcript">
-  <PageHeader title="Transcript" part="calls" description={`${data.call.title} · ${when}`} />
+  <PageHeader title={m.calls_list_transcript()} part="calls" description={`${data.call.title} · ${when}`} />
   <div
     class={[
       'mx-auto flex w-full flex-col gap-4 px-4 pb-10',
@@ -92,36 +93,36 @@
     <a
       href={resolve('/calls')}
       class="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-      ><ArrowLeft class="size-4" aria-hidden="true" /> Calls</a
+      ><ArrowLeft class="size-4" aria-hidden="true" /> {m.calls_list_title()}</a
     >
     {#if live}
       <p class="text-sm text-muted-foreground" role="status" data-testid="call-transcript-live">
-        The call is still going: what is said and written now appears here when you reload.
+        {m.calls_transcript_still_going()}
       </p>
     {/if}
     {#if !live && data.segments.length > 0}
       <div class="flex flex-wrap items-center gap-2 text-sm" data-testid="call-transcript-delete">
         {#if confirmingDelete}
-          <span>Delete what was said in this call, for everyone who was in it? The chat stays.</span>
+          <span>{m.calls_transcript_delete_confirm()}</span>
           <button
             type="button"
             class="rounded-md bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50"
             disabled={deleting}
             data-testid="call-transcript-delete-confirm"
-            onclick={deleteTranscript}>Delete transcript</button
+            onclick={deleteTranscript}>{m.calls_transcript_delete()}</button
           >
           <button
             type="button"
             class="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
             disabled={deleting}
-            onclick={() => (confirmingDelete = false)}>Cancel</button
+            onclick={() => (confirmingDelete = false)}>{m.calls_transcript_cancel()}</button
           >
         {:else}
           <button
             type="button"
             class="rounded-md border px-3 py-1.5 text-muted-foreground hover:text-foreground"
             data-testid="call-transcript-delete-start"
-            onclick={() => (confirmingDelete = true)}>Delete transcript…</button
+            onclick={() => (confirmingDelete = true)}>{m.calls_transcript_delete_start()}</button
           >
         {/if}
       </div>
@@ -132,7 +133,7 @@
     {#if !recapOffered && data.summary !== undefined}
       <CallRowSummary callId={data.call.id} recap={data.summary} kind="transcript" client={brainApi} />
     {:else if !live && !recapOffered && turns.length === 0}
-      <p class="text-xs text-muted-foreground" data-testid="calls-summary-none">No transcript for this call</p>
+      <p class="text-xs text-muted-foreground" data-testid="calls-summary-none">{m.calls_list_no_transcript()}</p>
     {/if}
     {#if recapOffered}
       <BrainRecap
@@ -146,7 +147,7 @@
         class="rounded-xl bg-white p-6 text-center text-sm text-muted-foreground"
         data-testid="call-transcript-empty"
       >
-        Nothing was transcribed or written in the chat in this call.
+        {m.calls_transcript_empty()}
       </p>
     {:else}
       <div
@@ -170,10 +171,10 @@
               <div class="min-w-0">
                 <p class="text-sm font-semibold">
                   {t.speakerName}{#if t.guest}<span
-                      class="ml-1.5 text-xs font-normal text-muted-foreground">Guest</span
+                      class="ml-1.5 text-xs font-normal text-muted-foreground">{m.calls_transcript_guest()}</span
                     >{/if}{#if t.chat}<span
                       class="ml-1.5 text-xs font-normal text-muted-foreground"
-                      data-testid="call-transcript-chat">Chat</span
+                      data-testid="call-transcript-chat">{m.calls_transcript_chat()}</span
                     >{/if}
                 </p>
                 {@render chatImage(t)}
@@ -185,18 +186,18 @@
         {#if chatLines.length > 0}
           <aside
             class="flex flex-col gap-3 rounded-xl bg-white p-4 lg:sticky lg:top-4"
-            aria-label="Chat in the call"
+            aria-label={m.calls_transcript_chat_in_call()}
             data-testid="call-transcript-chat-panel"
           >
             <h2 class="text-sm font-semibold">
-              Chat <span class="font-normal text-muted-foreground">· {chatLines.length}</span>
+              {m.calls_transcript_chat()} <span class="font-normal text-muted-foreground">· {chatLines.length}</span>
             </h2>
             <ol class="flex flex-col gap-2.5">
               {#each chatLines as t (t.key)}
                 <li class="min-w-0" data-testid="call-transcript-chat-line">
                   <p class="text-xs text-muted-foreground">
                     <span class="font-semibold text-foreground">{t.speakerName}</span>{#if t.guest}
-                      · Guest{/if} · <span class="font-mono tabular-nums">{t.at}</span>
+                      · {m.calls_transcript_guest()}{/if} · <span class="font-mono tabular-nums">{t.at}</span>
                   </p>
                   {@render chatImage(t)}
                   {#if t.text}<p class="text-sm whitespace-pre-wrap">{t.text}</p>{/if}

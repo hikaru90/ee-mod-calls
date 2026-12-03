@@ -4,6 +4,7 @@
   import { shownProblemOf } from '$lib/calls/client'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
+  import { m } from '$lib/paraglide/messages.js'
 
   /**
    * A /calls row's summary (wish 397dfda6): for whoever switched the Company
@@ -53,7 +54,7 @@
       aria-expanded={open}
       data-testid="calls-summary-toggle"
       onclick={() => (open = !open)}
-      ><Sparkles class="size-3.5" aria-hidden="true" />{open ? 'Hide summary' : 'Summary'}</button
+      ><Sparkles class="size-3.5" aria-hidden="true" />{open ? m.calls_row_hide_summary() : m.calls_row_summary()}</button
     >
     {#if open}
       <p
@@ -63,7 +64,7 @@
         {recap}
       </p>
       <p class="text-xs text-muted-foreground">
-        {kind === 'brain' ? 'From the Company Brain' : 'From the call’s transcript'} · only you see it
+        {kind === 'brain' ? m.calls_row_from_brain() : m.calls_row_from_transcript()}
       </p>
     {/if}
   {:else}
@@ -74,8 +75,8 @@
       data-testid="calls-summary-make"
       onclick={make}
       ><Sparkles class="size-3.5" aria-hidden="true" />{busy
-        ? 'Writing the summary…'
-        : 'Make summary'}</button
+        ? m.calls_row_writing()
+        : m.calls_row_make_summary()}</button
     >
   {/if}
   {#if problem}

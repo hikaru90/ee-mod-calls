@@ -5,6 +5,7 @@
   import Share2 from '@lucide/svelte/icons/share-2'
   import X from '@lucide/svelte/icons/x'
   import ErrorNotice from '$lib/components/error-notice.svelte'
+  import { m } from '$lib/paraglide/messages.js'
   import { enterSends } from '$lib/components/keys/enter-sends'
   import { dictateInto } from '$lib/voice/dictation-insert'
   import VoiceDictation from '$lib/voice/voice-dictation.svelte'
@@ -43,15 +44,15 @@
 
 <aside
   class="flex h-full min-h-0 flex-col bg-neutral-900 text-neutral-50"
-  aria-label="Company Brain"
+  aria-label={m.calls_view_brain()}
   data-testid="call-brain-panel"
 >
   <div class="flex items-center gap-2 border-b border-white/10 px-4 py-3">
-    <h2 class="min-w-0 flex-1 text-sm font-semibold">Company Brain</h2>
+    <h2 class="min-w-0 flex-1 text-sm font-semibold">{m.calls_view_brain()}</h2>
     <button
       type="button"
       class="text-neutral-400 hover:text-white"
-      aria-label="Close the Company Brain panel"
+      aria-label={m.calls_brain_close()}
       onclick={onclose}><X class="size-4" /></button
     >
   </div>
@@ -60,22 +61,20 @@
     <div class="flex items-start gap-3">
       <div class="min-w-0 flex-1">
         <p class="text-sm font-medium" data-testid="call-brain-state">
-          {#if brain.listening}<span>Listening</span>
+          {#if brain.listening}<span>{m.calls_brain_listening()}</span>
             {#if brain.byName}<span class="font-normal text-neutral-400"
-                >· switched on by {brain.byName}</span
-              >{/if}{:else}Off{/if}
+                >{m.calls_brain_switched_on_by({ name: brain.byName })}</span
+              >{/if}{:else}{m.calls_brain_off()}{/if}
         </p>
         <p class="mt-1 text-xs text-neutral-400">
-          It only listens to the transcript. It never speaks, posts or suggests anything — it
-          answers only what you ask. Everyone in the call sees when it is on, and anyone can switch
-          it off.
+          {m.calls_brain_explainer()}
         </p>
       </div>
       <button
         type="button"
         role="switch"
         aria-checked={brain.listening}
-        aria-label="Company Brain listening"
+        aria-label={m.calls_view_brain_listening()}
         class={[
           'relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors',
           brain.listening ? 'bg-amber-300' : 'bg-white/20',
@@ -105,18 +104,18 @@
         <button
           type="button"
           class="text-neutral-400 hover:text-white"
-          aria-label="Dismiss"
+          aria-label={m.calls_view_dismiss()}
           onclick={() => brain.dismissProblem()}><X class="size-4" /></button
         >
       </div>
     {/if}
 
     {#if brain.answers.length > 0}
-      <section aria-label="Your answers" class="flex flex-col gap-2">
+      <section aria-label={m.calls_brain_your_answers()} class="flex flex-col gap-2">
         <h3
           class="flex items-center gap-1.5 text-xs font-medium tracking-wide text-neutral-400 uppercase"
         >
-          <Lock class="size-3" aria-hidden="true" /> Only you see these
+          <Lock class="size-3" aria-hidden="true" /> {m.calls_brain_only_you()}
         </h3>
         <ul class="flex flex-col gap-2">
           {#each brain.answers as a (a.id)}
@@ -128,15 +127,15 @@
               <p class="text-xs text-neutral-400">{a.question}</p>
               <p class="mt-1 text-sm whitespace-pre-wrap">{a.answer}</p>
               {#if a.shared}
-                <p class="mt-2 text-xs text-neutral-400">Shared with the call</p>
+                <p class="mt-2 text-xs text-neutral-400">{m.calls_brain_shared_with_call()}</p>
               {:else}
                 <button
                   type="button"
                   class="mt-2 inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1 text-xs font-medium hover:bg-white/10"
                   data-testid="call-brain-share"
-                  title="Your colleagues in this call will see your question and this answer (guests don't)"
+                  title={m.calls_brain_share_title()}
                   onclick={() => brain.share(a.id)}
-                  ><Share2 class="size-3.5" aria-hidden="true" /> Share in call</button
+                  ><Share2 class="size-3.5" aria-hidden="true" /> {m.calls_brain_share()}</button
                 >
               {/if}
             </li>
@@ -146,15 +145,15 @@
     {/if}
 
     {#if brain.shared.length > 0}
-      <section aria-label="Shared in this call" class="flex flex-col gap-2">
+      <section aria-label={m.calls_brain_shared_in_call()} class="flex flex-col gap-2">
         <h3 class="text-xs font-medium tracking-wide text-neutral-400 uppercase">
-          Shared in this call
+          {m.calls_brain_shared_in_call()}
         </h3>
         <ul class="flex flex-col gap-2">
           {#each brain.shared as s (s.id)}
             <li class="rounded-lg border border-white/10 p-3" data-testid="call-brain-shared">
               <p class="text-xs text-neutral-400" data-testid="call-brain-shared-label">
-                Company Brain · asked by {s.askedByName}
+                {m.calls_brain_shared_label({ name: s.askedByName })}
               </p>
               <p class="mt-1 text-xs text-neutral-300">{s.question}</p>
               <p class="mt-1 text-sm whitespace-pre-wrap">{s.answer}</p>
@@ -170,7 +169,7 @@
     onsubmit={submit}
     data-testid="call-brain-ask"
   >
-    <label class="sr-only" for="call-brain-question">Ask the Brain</label>
+    <label class="sr-only" for="call-brain-question">{m.calls_brain_ask_label()}</label>
     <textarea
       bind:this={questionEl}
       onfocus={() => (cursorPlaced = true)}
@@ -183,8 +182,8 @@
         voiceActive && 'hidden',
       ]}
       placeholder={brain.listening
-        ? 'Ask the Brain — only you see the answer'
-        : 'Switch the Brain on to ask it'}
+        ? m.calls_brain_placeholder_on()
+        : m.calls_brain_placeholder_off()}
       disabled={!brain.listening || brain.asking}
       bind:value={question}
       data-testid="call-brain-question"></textarea>
@@ -202,7 +201,7 @@
       <button
         type="submit"
         class="grid size-10 shrink-0 place-items-center rounded-md bg-white text-neutral-900 hover:bg-white/90 disabled:opacity-50"
-        aria-label="Ask"
+        aria-label={m.calls_brain_ask()}
         disabled={!brain.listening || brain.asking || question.trim() === ''}
         data-testid="call-brain-send"><Send class="size-4" /></button
       >

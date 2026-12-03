@@ -2,6 +2,7 @@
   import type { load } from './+page.server'
   import { guestCallsClient, guestChatClient, type LiveCallClient } from '$lib/calls/client'
   import type { PageProps } from '$lib/module-kit/types'
+  import { m } from '$lib/paraglide/messages.js'
   import { docTitle } from '$lib/shell/title'
   import { TRANSCRIPT_CHUNK_MS } from '../../../transcript'
   import { browserActiveCall, type ActiveCall } from '../../../ui/active-call.svelte'
@@ -22,13 +23,13 @@
   /** The call's chat as this guest (their link is the proof). */
   const makeChat = (me: string, callId: string) => new CallChat({ callId, me, client: guestChatClient(data.token) })
   const getMedia = (c: MediaStreamConstraints) => {
-    if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error('this browser offers no camera or microphone here'))
+    if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error(m.calls_join_no_media()))
     return navigator.mediaDevices.getUserMedia(c)
   }
 </script>
 
 <svelte:head>
-  <title>{docTitle(data.view?.status === 'ok' ? data.view.title : 'Video call')}</title>
+  <title>{docTitle(data.view?.status === 'ok' ? data.view.title : m.calls_join_video_call())}</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
 

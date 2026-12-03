@@ -5,6 +5,7 @@
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import { Button } from '$lib/components/ui/button'
   import type { ShownError } from '$lib/errors/agent-report'
+  import { m } from '$lib/paraglide/messages.js'
 
   /**
    * "Call now" on /calls: one click starts an instant call of our own and
@@ -46,7 +47,7 @@
     {#if busy}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{:else}<Zap
         class="size-4"
         aria-hidden="true"
-      />{/if} Call now
+      />{/if} {m.calls_now_call_now()}
   </Button>
   {#if error}<ErrorNotice
       testid="calls-call-now-error"

@@ -22,6 +22,7 @@
   import type { BrainClient, CallDto, CallsClient } from '$lib/calls/client'
   import { callClock } from '$lib/calls/format'
   import ErrorNotice from '$lib/components/error-notice.svelte'
+  import { m } from '$lib/paraglide/messages.js'
   import BrainRecap from './brain-recap.svelte'
   import CallBrainPanel from './call-brain-panel.svelte'
   import CallChatPanel from './call-chat-panel.svelte'
@@ -203,36 +204,36 @@
 
   const status = $derived(
     !opened
-      ? 'Connecting…'
+      ? m.calls_view_connecting()
       : !mine
         ? ''
         : s.phase === 'connecting'
-          ? 'Connecting…'
+          ? m.calls_view_connecting()
           : s.phase === 'reconnecting'
-            ? 'Reconnecting…'
+            ? m.calls_view_reconnecting()
             : s.phase === 'connected'
               ? others.length === 0
-                ? 'Waiting for others to join…'
-                : `${participants.length} in the call`
+                ? m.calls_view_waiting()
+                : m.calls_view_in_call({ count: participants.length })
               : s.phase === 'ended'
-                ? 'Call ended'
-                : 'Not connected',
+                ? m.calls_view_status_ended()
+                : m.calls_view_not_connected(),
   )
 
   const endedText = $derived.by(() => {
     switch (s.ended) {
       case 'hung_up':
-        return 'You left the call.'
+        return m.calls_view_ended_hung_up()
       case 'joined_elsewhere':
-        return 'You joined this call from another tab or device.'
+        return m.calls_view_ended_elsewhere()
       case 'connection_lost':
-        return 'The connection to the call was lost.'
+        return m.calls_view_ended_lost()
       case 'call_over':
         return active.finalState === 'missed'
-          ? 'Nobody answered.'
+          ? m.calls_view_ended_missed()
           : active.finalState === 'declined'
-            ? 'The call was declined.'
-            : 'The call has ended.'
+            ? m.calls_view_ended_declined()
+            : m.calls_view_ended_over()
       default:
         return ''
     }
@@ -285,9 +286,9 @@
       <span
         class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium"
         role="status"
-        title={`Transcribed: ${transcribed.join(', ')}`}
+        title={m.calls_view_transcribed_title({ names: transcribed.join(', ') })}
         data-testid="call-transcript-indicator"
-        ><span class="size-1.5 rounded-full bg-red-500" aria-hidden="true"></span>Transcript on</span
+        ><span class="size-1.5 rounded-full bg-red-500" aria-hidden="true"></span>{m.calls_view_transcript_on()}</span
       >
     {/if}
     {#if transcription && mine && active.inCall && !transcription.unavailable}
@@ -296,26 +297,27 @@
           class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium"
           role="status"
           data-testid="call-transcript-off"
-          >Transcript off for everyone · {transcription.callOff.by === me
-            ? 'you'
-            : transcription.callOff.byName}</span
+          >{m.calls_view_transcript_off_by({
+            name:
+              transcription.callOff.by === me ? m.calls_view_you() : transcription.callOff.byName,
+          })}</span
         >
         <button
           type="button"
           class="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium hover:bg-white/25 disabled:opacity-50"
-          title="Turn the call's transcription back on (each person's own switch decides again)"
+          title={m.calls_view_turn_on_title()}
           disabled={s.phase !== 'connected'}
           data-testid="call-transcript-call-toggle"
-          onclick={() => transcription?.toggleCall()}>Turn on</button
+          onclick={() => transcription?.toggleCall()}>{m.calls_view_turn_on()}</button
         >
       {:else}
         <button
           type="button"
           class="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium hover:bg-white/20 disabled:opacity-50"
-          title="Stop transcribing anyone in this call — everyone sees it is off"
+          title={m.calls_view_stop_all_title()}
           disabled={s.phase !== 'connected'}
           data-testid="call-transcript-call-toggle"
-          onclick={() => transcription?.toggleCall()}>Transcript off for everyone</button
+          onclick={() => transcription?.toggleCall()}>{m.calls_view_transcript_off_all()}</button
         >
       {/if}
     {/if}
@@ -324,17 +326,16 @@
         class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium"
         role="status"
         title={brainBy
-          ? `${brainBy} switched the Company Brain on. It only listens and answers only when someone asks it.`
-          : 'The Company Brain is listening. It only listens and answers only when someone asks it.'}
+          ? m.calls_view_brain_by_title({ name: brainBy })
+          : m.calls_view_brain_title()}
         data-testid="call-brain-indicator"
-        ><span class="size-1.5 rounded-full bg-amber-300" aria-hidden="true"></span>Company Brain
-        listening</span
+        ><span class="size-1.5 rounded-full bg-amber-300" aria-hidden="true"></span>{m.calls_view_brain_listening()}</span
       >
     {/if}
     {#if clock}
       <span
         class="shrink-0 font-mono text-sm tabular-nums text-neutral-300"
-        aria-label={`Call time ${clock}`}
+        aria-label={m.calls_view_clock_label({ clock })}
         data-testid="call-clock">{clock}</span
       >
     {/if}
@@ -345,22 +346,22 @@
       class="grid flex-1 place-items-center text-sm text-neutral-400"
       data-testid="call-connecting"
     >
-      Connecting…
+      {m.calls_view_connecting()}
     </div>
   {:else if !mine}
     <div class="grid flex-1 place-items-center p-6 text-center" data-testid="call-busy">
       <div class="max-w-sm">
         {#if busy && active.call}
           <p class="text-base font-semibold" role="alert">
-            You're already in a call: {active.call.title}.
+            {m.calls_view_busy({ title: active.call.title })}
           </p>
-          <p class="mt-2 text-sm text-neutral-400">Hang up that call first to join this one.</p>
+          <p class="mt-2 text-sm text-neutral-400">{m.calls_view_busy_hint()}</p>
           <div class="mt-5 flex flex-wrap justify-center gap-2">
             <button
               type="button"
               class="h-9 rounded-md bg-white px-4 text-sm font-semibold text-neutral-900 hover:bg-white/90"
               data-testid="call-busy-back"
-              onclick={() => active.call && onopen(active.call.id)}>Back to your call</button
+              onclick={() => active.call && onopen(active.call.id)}>{m.calls_view_back_to_call()}</button
             >
             <button
               type="button"
@@ -370,13 +371,13 @@
             >
           </div>
         {:else}
-          <p class="text-base font-semibold">Your other call is over.</p>
+          <p class="text-base font-semibold">{m.calls_view_other_over()}</p>
           <div class="mt-5 flex justify-center gap-2">
             <button
               type="button"
               class="h-9 rounded-md bg-white px-4 text-sm font-semibold text-neutral-900 hover:bg-white/90"
               data-testid="call-join"
-              onclick={() => active.open(call, me, startWith)}>Join this call</button
+              onclick={() => active.open(call, me, startWith)}>{m.calls_view_join()}</button
             >
           </div>
         {/if}
@@ -397,8 +398,7 @@
         />
         {#if s.problem.kind === 'not_configured'}
           <p class="mt-2 text-sm text-neutral-400">
-            Video calls need the company's call server. An owner or admin can turn it on for this
-            server.
+            {m.calls_view_not_configured()}
           </p>
         {/if}
         <div class="mt-5 flex justify-center gap-2">
@@ -407,7 +407,7 @@
               type="button"
               class="h-9 rounded-md bg-white px-4 text-sm font-semibold text-neutral-900 hover:bg-white/90"
               data-testid="call-retry"
-              onclick={() => active.rejoin()}>Try again</button
+              onclick={() => active.rejoin()}>{m.calls_view_try_again()}</button
             >
           {/if}
           <button
@@ -443,7 +443,7 @@
             <a
               href={transcriptHref}
               class="inline-flex h-9 items-center rounded-md border border-white/20 px-4 text-sm font-semibold hover:bg-white/10"
-              data-testid="call-transcript-link">Transcript</a
+              data-testid="call-transcript-link">{m.calls_view_transcript()}</a
             >
             <!-- eslint-enable svelte/no-navigation-without-resolve -->
           {/if}
@@ -452,7 +452,7 @@
               type="button"
               class="h-9 rounded-md bg-white px-4 text-sm font-semibold text-neutral-900 hover:bg-white/90"
               data-testid="call-rejoin"
-              onclick={() => active.rejoin()}>Rejoin</button
+              onclick={() => active.rejoin()}>{m.calls_view_rejoin()}</button
             >
           {/if}
           <button
@@ -483,7 +483,7 @@
                 <button
                   type="button"
                   class="text-neutral-400 hover:text-white"
-                  aria-label="Dismiss"
+                  aria-label={m.calls_view_dismiss()}
                   onclick={() => active.dismissNotice(n.device)}><X class="size-4" /></button
                 >
               </div>
@@ -504,14 +504,14 @@
                     type="button"
                     class="shrink-0 rounded-md bg-white/15 px-2 py-1 text-xs font-medium hover:bg-white/25"
                     data-testid="call-transcript-retry"
-                    onclick={() => transcription?.retry()}>Retry</button
+                    onclick={() => transcription?.retry()}>{m.calls_view_retry()}</button
                   >
                 {/if}
                 {#if !transcription.unavailable}
                   <button
                     type="button"
                     class="text-neutral-400 hover:text-white"
-                    aria-label="Dismiss"
+                    aria-label={m.calls_view_dismiss()}
                     onclick={() => transcription?.dismissProblem()}><X class="size-4" /></button
                   >
                 {/if}
@@ -523,8 +523,7 @@
                 class="flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-neutral-900 hover:bg-white/90"
                 data-testid="call-start-audio"
                 onclick={() => active.startAudio()}
-                ><Volume2 class="size-4" aria-hidden="true" /> Your browser paused the sound. Click to
-                hear the call.</button
+                ><Volume2 class="size-4" aria-hidden="true" /> {m.calls_view_start_audio()}</button
               >
             {/if}
           </div>
@@ -541,7 +540,7 @@
               class="grid h-full place-items-center text-sm text-neutral-400"
               data-testid="call-connecting"
             >
-              Connecting…
+              {m.calls_view_connecting()}
             </div>
           {:else if stage.mode === 'grid' && grid}
             <div
@@ -629,12 +628,12 @@
           >
             <div class="mb-2 flex items-center justify-between">
               <p class="text-xs font-semibold tracking-wide text-neutral-400 uppercase">
-                Invite people from outside
+                {m.calls_view_invite()}
               </p>
               <button
                 type="button"
                 class="grid size-7 place-items-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white"
-                aria-label="Close invitations"
+                aria-label={m.calls_view_close_invite()}
                 onclick={() => (inviteOpen = false)}><X class="size-4" /></button
               >
             </div>
@@ -656,11 +655,15 @@
         class="flex flex-wrap items-center justify-center gap-1.5 border-t border-white/10 px-2 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-3"
         data-testid="call-controls"
       >
-        {@render control(s.mic ? 'Mute' : 'Unmute', !s.mic, 'call-mic', s.mic, () =>
-          active.turn('microphone', !s.mic),
+        {@render control(
+          s.mic ? m.calls_view_mute() : m.calls_view_unmute(),
+          !s.mic,
+          'call-mic',
+          s.mic,
+          () => active.turn('microphone', !s.mic),
         )}
         {@render control(
-          s.camera ? 'Turn camera off' : 'Turn camera on',
+          s.camera ? m.calls_view_camera_off() : m.calls_view_camera_on(),
           !s.camera,
           'call-camera',
           s.camera,
@@ -668,7 +671,7 @@
         )}
         {#if active.canShareScreen}
           {@render control(
-            s.screen ? 'Stop sharing' : 'Share screen',
+            s.screen ? m.calls_view_stop_sharing() : m.calls_view_share_screen(),
             s.screen,
             'call-screen',
             s.screen,
@@ -685,11 +688,11 @@
                 : 'bg-white text-neutral-900 hover:bg-white/90',
             ]}
             aria-label={transcription.on
-              ? 'Stop transcribing my microphone'
-              : 'Transcribe my microphone'}
+              ? m.calls_view_transcribe_stop()
+              : m.calls_view_transcribe_start()}
             title={transcription.on
-              ? 'Your microphone is transcribed — click to stop'
-              : 'Your microphone is not transcribed — click to turn it on'}
+              ? m.calls_view_transcribe_on_title()
+              : m.calls_view_transcribe_off_title()}
             aria-pressed={transcription.on}
             disabled={s.phase !== 'connected'}
             data-testid="call-transcribe"
@@ -708,10 +711,10 @@
                 ? 'bg-white text-neutral-900 hover:bg-white/90'
                 : 'bg-white/15 text-white hover:bg-white/25',
             ]}
-            aria-label="Company Brain"
+            aria-label={m.calls_view_brain()}
             title={brain.listening
-              ? 'Company Brain: listening — ask it, or switch it off'
-              : 'Company Brain: off — bring it into this call'}
+              ? m.calls_view_brain_on_title()
+              : m.calls_view_brain_off_title()}
             aria-expanded={brainOpen}
             data-testid="call-brain-button"
             onclick={toggleBrainPanel}
@@ -730,8 +733,8 @@
                 ? 'bg-white text-neutral-900 hover:bg-white/90'
                 : 'bg-white/15 text-white hover:bg-white/25',
             ]}
-            aria-label={unread > 0 ? `Chat, ${unread} unread` : 'Chat'}
-            title={unread > 0 ? `Chat: ${unread} new` : 'Chat with everyone in the call'}
+            aria-label={unread > 0 ? m.calls_view_chat_unread({ count: unread }) : m.calls_view_chat()}
+            title={unread > 0 ? m.calls_view_chat_new_title({ count: unread }) : m.calls_view_chat_title()}
             aria-expanded={chat.open}
             data-testid="call-chat-button"
             onclick={toggleChat}
@@ -751,8 +754,8 @@
                 ? 'bg-white text-neutral-900 hover:bg-white/90'
                 : 'bg-white/15 text-white hover:bg-white/25',
             ]}
-            aria-label="Invite people from outside"
-            title="Invite people from outside the company by email"
+            aria-label={m.calls_view_invite()}
+            title={m.calls_view_invite_title()}
             aria-expanded={inviteOpen}
             data-testid="call-invite-toggle"
             onclick={() => ((inviteOpen = !inviteOpen), (devicesOpen = false))}
@@ -767,8 +770,8 @@
               ? 'bg-white text-neutral-900 hover:bg-white/90'
               : 'bg-white/15 text-white hover:bg-white/25',
           ]}
-          aria-label="Devices"
-          title="Microphone, speaker and camera"
+          aria-label={m.calls_view_devices()}
+          title={m.calls_view_devices_title()}
           aria-expanded={devicesOpen}
           disabled={s.phase !== 'connected'}
           data-testid="call-devices-toggle"
@@ -777,8 +780,8 @@
         <button
           type="button"
           class="grid h-11 w-14 shrink-0 place-items-center rounded-full bg-red-600 text-white hover:bg-red-700 sm:h-12 sm:w-16"
-          aria-label="Hang up"
-          title="Hang up"
+          aria-label={m.calls_view_hang_up()}
+          title={m.calls_view_hang_up()}
           data-testid="call-hangup"
           onclick={hangUp}><PhoneOff class="size-5" /></button
         >

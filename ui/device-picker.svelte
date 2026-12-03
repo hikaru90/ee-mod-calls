@@ -2,6 +2,7 @@
   import type { ActiveCall } from './active-call.svelte'
   import X from '@lucide/svelte/icons/x'
   import type { DeviceKind } from '$lib/calls/devices'
+  import { m } from '$lib/paraglide/messages.js'
   import { VIDEO_QUALITIES, VIDEO_QUALITY_LABEL, type VideoQuality } from '$lib/calls/media-settings'
 
   /**
@@ -13,10 +14,10 @@
    */
   let { active, onclose }: { active: ActiveCall; onclose: () => void } = $props()
 
-  const ROWS: Array<{ kind: DeviceKind; label: string; none: string }> = [
-    { kind: 'audioinput', label: 'Microphone', none: 'No microphone found.' },
-    { kind: 'audiooutput', label: 'Speaker', none: 'No speaker found.' },
-    { kind: 'videoinput', label: 'Camera', none: 'No camera found.' },
+  const ROWS: Array<{ kind: DeviceKind; label: () => string; none: () => string }> = [
+    { kind: 'audioinput', label: m.calls_device_microphone, none: m.calls_device_no_microphone },
+    { kind: 'audiooutput', label: m.calls_device_speaker, none: m.calls_device_no_speaker },
+    { kind: 'videoinput', label: m.calls_device_camera, none: m.calls_device_no_camera },
   ]
 
   async function choose(kind: DeviceKind, e: Event & { currentTarget: HTMLSelectElement }) {
@@ -31,15 +32,15 @@
 <div
   class="w-full rounded-xl border border-white/10 bg-neutral-900 p-3 text-sm text-neutral-50 shadow-xl"
   role="group"
-  aria-label="Call devices"
+  aria-label={m.calls_device_group()}
   data-testid="call-devices"
 >
   <div class="mb-2 flex items-center justify-between">
-    <p class="text-xs font-semibold tracking-wide text-neutral-400 uppercase">Devices</p>
+    <p class="text-xs font-semibold tracking-wide text-neutral-400 uppercase">{m.calls_view_devices()}</p>
     <button
       type="button"
       class="grid size-7 place-items-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white"
-      aria-label="Close devices"
+      aria-label={m.calls_device_close()}
       onclick={onclose}><X class="size-4" /></button
     >
   </div>
@@ -47,16 +48,15 @@
     {#each ROWS as row (row.kind)}
       <div class="flex flex-col gap-1">
         <label for="call-device-{row.kind}" class="text-xs font-medium text-neutral-300"
-          >{row.label}</label
+          >{row.label()}</label
         >
         {#if row.kind === 'audiooutput' && !active.canChooseSpeaker}
           <p class="text-xs text-neutral-400" data-testid="call-speaker-unsupported">
-            This browser cannot choose the speaker for calls. Sound plays on your device's current
-            output; change it in your system's sound settings.
+            {m.calls_device_speaker_unsupported()}
           </p>
         {:else if active.devices[row.kind].length === 0}
           <p class="text-xs text-neutral-400" data-testid="call-device-none" data-kind={row.kind}>
-            {row.none}
+            {row.none()}
           </p>
         {:else}
           <select
@@ -77,7 +77,7 @@
   <div class="mt-3 flex flex-col gap-3 border-t border-white/10 pt-3" data-testid="call-quality">
     <div class="flex flex-col gap-1">
       <label for="call-video-quality" class="text-xs font-medium text-neutral-300"
-        >Video quality</label
+        >{m.calls_device_video_quality()}</label
       >
       <select
         id="call-video-quality"
@@ -100,8 +100,7 @@
         data-testid="call-noise-cancellation"
       />
       <span
-        ><span class="block text-sm font-medium text-white">Noise cancellation</span>Filters
-        background noise, echo and uneven volume from your microphone.</span
+        ><span class="block text-sm font-medium text-white">{m.calls_device_noise()}</span>{m.calls_device_noise_hint()}</span
       >
     </label>
   </div>
@@ -115,7 +114,7 @@
       <button
         type="button"
         class="text-neutral-400 hover:text-white"
-        aria-label="Dismiss"
+        aria-label={m.calls_view_dismiss()}
         onclick={() => active.dismissDeviceProblem()}><X class="size-3.5" /></button
       >
     </div>

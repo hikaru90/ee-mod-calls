@@ -96,18 +96,17 @@
     error = null
     const bad = guestList.filter((g) => !isValid(g))
     if (bad.length > 0) {
-      error = { error: `Not an email address: ${bad.join(', ')}`, agent: null }
+      error = { error: m.calls_form_not_an_email({ addresses: bad.join(', ') }), agent: null }
       return
     }
     if (guestList.length === 0 && invitees.length === 0) {
-      error = { error: 'Add at least one guest or colleague.', agent: null }
+      error = { error: m.calls_form_add_someone(), agent: null }
       return
     }
     const link = externalUrl.trim()
     if (!link && !ownCallsAvailable) {
       error = {
-        error:
-          'Video calls are not set up on this server. Add another call link (Zoom, Teams, Google Meet …) to invite people to that.',
+        error: m.calls_form_not_set_up(),
         agent: null,
       }
       return
@@ -116,7 +115,7 @@
     if (when === 'later') {
       const d = new Date(startsAt)
       if (!startsAt || Number.isNaN(d.getTime())) {
-        error = { error: 'Pick when the call starts.', agent: null }
+        error = { error: m.calls_form_pick_start(), agent: null }
         return
       }
       start = d.toISOString()
@@ -145,7 +144,7 @@
       copied = url
     } catch (err) {
       error = {
-        error: `Could not copy the link (${err instanceof Error ? err.message : String(err)}). Select it and copy it by hand.`,
+        error: m.calls_form_copy_failed({ reason: err instanceof Error ? err.message : String(err) }),
         agent: null,
       }
     }
@@ -159,10 +158,10 @@
     <div>
       <h2 class="text-base font-semibold">
         {done.call.externalUrl
-          ? 'Invitations ready'
+          ? m.calls_form_invitations_ready()
           : when === 'now'
-            ? 'Call started'
-            : 'Call scheduled'}
+            ? m.calls_form_call_started()
+            : m.calls_form_call_scheduled()}
       </h2>
       <p class="mt-1 text-sm text-muted-foreground">
         {done.call.title}{#if done.call.scheduledStart}
@@ -187,7 +186,7 @@
         role="status"
         data-testid="new-call-mail-off"
       >
-        Email isn’t set up — copy the link instead.
+        {m.calls_form_mail_off()}
       </p>
     {/if}
     {#if done.invitations.length > 0}
@@ -202,28 +201,31 @@
                   inv.error ? 'text-destructive' : 'text-muted-foreground',
                 ]}
               >
-                {inv.emailed ? 'Emailed' : inv.error ? `Not sent: ${inv.error}` : 'Not emailed'}
+                {inv.emailed
+                  ? m.calls_form_emailed()
+                  : inv.error
+                    ? m.calls_form_not_sent({ error: inv.error })
+                    : m.calls_form_not_emailed()}
               </p>
             </div>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              aria-label={`Copy link for ${inv.email}`}
+              aria-label={m.calls_form_copy_link_for({ email: inv.email })}
               onclick={() => copy(inv.url)}
             >
-              {#if copied === inv.url}<Check class="size-4" aria-hidden="true" /> Copied{:else}<Copy
+              {#if copied === inv.url}<Check class="size-4" aria-hidden="true" /> {m.calls_form_copied()}{:else}<Copy
                   class="size-4"
                   aria-hidden="true"
-                /> Copy link{/if}
+                /> {m.calls_form_copy_link()}{/if}
             </Button>
           </li>
         {/each}
       </ul>
       {#if !done.call.externalUrl}
         <p class="text-xs text-muted-foreground">
-          Each link is personal and works from 15 minutes before the start until 15 minutes after
-          the end.
+          {m.calls_form_link_window()}
         </p>
       {/if}
     {/if}
@@ -242,13 +244,13 @@
           data-testid="new-call-join">{m.calls_new_join()}</Button
         >
       {/if}
-      <Button type="button" variant={when === 'now' && !done.call.externalUrl ? 'outline' : 'default'} onclick={ondone} data-testid="new-call-done">Done</Button>
+      <Button type="button" variant={when === 'now' && !done.call.externalUrl ? 'outline' : 'default'} onclick={ondone} data-testid="new-call-done">{m.calls_form_done()}</Button>
     </div>
   </div>
 {:else}
   <form onsubmit={submit} class="flex flex-col gap-4" data-testid="new-call-form" novalidate>
     <div class="flex flex-col gap-1.5">
-      <Label for="new-call-guests">Guests (email)</Label>
+      <Label for="new-call-guests">{m.calls_form_guests_label()}</Label>
       <div
         class="flex flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1.5 focus-within:ring-2 focus-within:ring-ring"
       >
@@ -266,7 +268,7 @@
             <button
               type="button"
               class="opacity-60 hover:opacity-100"
-              aria-label={`Remove ${g}`}
+              aria-label={m.calls_form_remove({ email: g })}
               onclick={() => removeGuest(g)}><X class="size-3" /></button
             >
           </span>
@@ -283,25 +285,25 @@
         />
       </div>
       <p class="text-xs text-muted-foreground">
-        Guests join in the browser from their personal link — no account, no install.
+        {m.calls_form_guests_hint()}
       </p>
     </div>
 
     {#if people.length > 0}
       <div class="flex flex-col gap-1.5">
-        <Label for="new-call-people-filter">Colleagues (optional)</Label>
+        <Label for="new-call-people-filter">{m.calls_form_colleagues_label()}</Label>
         <Input
           dictation={false}
           id="new-call-people-filter"
           bind:value={filter}
-          placeholder="Search people"
+          placeholder={m.calls_form_search_people()}
         />
         <div
           class="flex max-h-36 flex-col gap-0.5 overflow-y-auto rounded-md border border-border p-1.5"
           data-testid="new-call-people"
         >
           {#if candidates.length === 0}<p class="p-1 text-xs text-muted-foreground">
-              No one found.
+              {m.calls_form_no_one_found()}
             </p>{/if}
           {#each candidates as p (p.id)}
             <label
@@ -324,45 +326,45 @@
     {/if}
 
     <div class="flex flex-col gap-1.5">
-      <Label for="new-call-title">Title (optional)</Label>
+      <Label for="new-call-title">{m.calls_form_title_label()}</Label>
       <Input
         id="new-call-title"
         bind:value={title}
-        placeholder="Kick-off with the customer"
+        placeholder={m.calls_form_title_placeholder()}
         maxlength={200}
       />
     </div>
 
     <fieldset class="flex flex-col gap-2">
-      <legend class="mb-1.5 text-sm font-medium">When</legend>
+      <legend class="mb-1.5 text-sm font-medium">{m.calls_form_when()}</legend>
       <div class="flex flex-wrap items-center gap-4 text-sm">
         <label class="flex items-center gap-1.5"
-          ><input type="radio" name="new-call-when" value="now" bind:group={when} /> Now</label
+          ><input type="radio" name="new-call-when" value="now" bind:group={when} /> {m.calls_form_now()}</label
         >
         <label class="flex items-center gap-1.5"
-          ><input type="radio" name="new-call-when" value="later" bind:group={when} /> Later</label
+          ><input type="radio" name="new-call-when" value="later" bind:group={when} /> {m.calls_form_later()}</label
         >
       </div>
       <div class="flex flex-wrap gap-3">
         {#if when === 'later'}
           <div class="flex flex-col gap-1.5">
-            <Label for="new-call-start">Starts</Label>
+            <Label for="new-call-start">{m.calls_form_starts()}</Label>
             <Input id="new-call-start" type="datetime-local" bind:value={startsAt} class="w-auto" />
           </div>
         {/if}
         <div class="flex flex-col gap-1.5">
-          <Label for="new-call-duration">Duration</Label>
+          <Label for="new-call-duration">{m.calls_form_duration()}</Label>
           <select
             id="new-call-duration"
             class="h-9 rounded-md border border-input bg-background px-2 text-sm"
             bind:value={duration}
           >
-            {#each DURATIONS as m (m)}<option value={m}
-                >{m < 60
-                  ? `${m} min`
-                  : m % 60 === 0
-                    ? `${m / 60} h`
-                    : `${Math.floor(m / 60)} h ${m % 60} min`}</option
+            {#each DURATIONS as mins (mins)}<option value={mins}
+                >{mins < 60
+                  ? m.calls_form_minutes({ count: mins })
+                  : mins % 60 === 0
+                    ? m.calls_form_hours({ count: mins / 60 })
+                    : m.calls_form_hours_minutes({ hours: Math.floor(mins / 60), minutes: mins % 60 })}</option
               >{/each}
           </select>
         </div>
@@ -370,10 +372,10 @@
     </fieldset>
 
     <div class="flex flex-col gap-1.5 border-t border-border pt-4">
-      <Label for="new-call-external">Other call link (Zoom, Teams, Google Meet …)</Label>
+      <Label for="new-call-external">{m.calls_form_external_label()}</Label>
       <Input id="new-call-external" type="url" bind:value={externalUrl} placeholder="https://" />
       <p class="text-xs text-muted-foreground">
-        Only if you want to use your own provider. Leave it empty for our video call.
+        {m.calls_form_external_hint()}
       </p>
     </div>
 
@@ -384,9 +386,9 @@
         attempted="Setting up a call in the New call dialog"
       />{/if}
     <div class="flex justify-end gap-2">
-      <Button type="button" variant="outline" onclick={ondone}>Cancel</Button>
+      <Button type="button" variant="outline" onclick={ondone}>{m.calls_form_cancel()}</Button>
       <Button type="submit" disabled={busy} data-testid="new-call-submit"
-        >{when === 'later' ? 'Schedule' : 'Start call'}</Button
+        >{when === 'later' ? m.calls_form_schedule() : m.calls_form_start_call()}</Button
       >
     </div>
   </form>

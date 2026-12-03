@@ -4,6 +4,7 @@
   import X from '@lucide/svelte/icons/x'
   import { onDestroy, onMount, tick } from 'svelte'
   import ErrorNotice from '$lib/components/error-notice.svelte'
+  import { m } from '$lib/paraglide/messages.js'
   import { enterSends } from '$lib/components/keys/enter-sends'
   import { dictateInto } from '$lib/voice/dictation-insert'
   import VoiceDictation from '$lib/voice/voice-dictation.svelte'
@@ -104,24 +105,24 @@
 
 <aside
   class="ink-scope flex h-full min-h-0 flex-col bg-neutral-900 text-neutral-50"
-  aria-label="Chat"
+  aria-label={m.calls_view_chat()}
   {ondragover}
   {ondrop}
   data-testid="call-chat-panel"
 >
   <div class="flex items-center gap-2 border-b border-white/10 px-4 py-3">
-    <h2 class="min-w-0 flex-1 text-sm font-semibold">Chat</h2>
+    <h2 class="min-w-0 flex-1 text-sm font-semibold">{m.calls_view_chat()}</h2>
     <button
       type="button"
       class="text-neutral-400 hover:text-white"
-      aria-label="Close the chat"
+      aria-label={m.calls_chat_close()}
       onclick={onclose}><X class="size-4" /></button
     >
   </div>
 
   {#if chat.messages.length === 0}
     <p class="flex-1 px-4 py-6 text-center text-sm text-neutral-400" data-testid="call-chat-empty">
-      Nothing written yet. Everyone in the call reads what you write here, guests too.
+      {m.calls_chat_empty()}
     </p>
   {/if}
   <ol
@@ -130,36 +131,36 @@
       'flex min-h-0 flex-col gap-3 overflow-y-auto px-4 py-4',
       chat.messages.length > 0 ? 'flex-1' : 'hidden',
     ]}
-    aria-label="Messages"
+    aria-label={m.calls_chat_messages()}
     aria-live="polite"
     data-testid="call-chat-messages"
   >
-    {#each chat.messages as m (m.seq)}
+    {#each chat.messages as line (line.seq)}
       <li
-        class={['rounded-lg p-2.5', m.authorId === chat.me ? 'bg-white/10' : 'bg-white/5']}
+        class={['rounded-lg p-2.5', line.authorId === chat.me ? 'bg-white/10' : 'bg-white/5']}
         data-testid="call-chat-message"
-        data-mine={m.authorId === chat.me ? 'true' : 'false'}
+        data-mine={line.authorId === chat.me ? 'true' : 'false'}
       >
         <p class="flex items-baseline gap-1.5 text-xs text-neutral-400">
           <span class="truncate font-semibold text-neutral-200" data-testid="call-chat-author"
-            >{m.authorId === chat.me ? 'You' : m.authorName}</span
+            >{line.authorId === chat.me ? m.calls_chat_you() : line.authorName}</span
           >
-          {#if m.authorKind === 'guest'}<span data-testid="call-chat-guest">Guest</span>{/if}
-          <time class="ml-auto shrink-0 tabular-nums" datetime={m.createdAt}
-            >{time.format(new Date(m.createdAt))}</time
+          {#if line.authorKind === 'guest'}<span data-testid="call-chat-guest">{m.calls_chat_guest()}</span>{/if}
+          <time class="ml-auto shrink-0 tabular-nums" datetime={line.createdAt}
+            >{time.format(new Date(line.createdAt))}</time
           >
         </p>
-        {#if m.image}
+        {#if line.image}
           <!-- eslint-disable svelte/no-navigation-without-resolve -- the reader's own image route (member or guest link) -->
           <a
-            href={chat.imageUrl(m.image.id)}
+            href={chat.imageUrl(line.image.id)}
             target="_blank"
             rel="noopener noreferrer"
             class="mt-1.5 block w-fit"
           >
             <img
-              src={chat.imageUrl(m.image.id)}
-              alt={m.image.name}
+              src={chat.imageUrl(line.image.id)}
+              alt={line.image.name}
               loading="lazy"
               class="max-h-60 max-w-full rounded-md bg-white/5 object-contain"
               data-testid="call-chat-image"
@@ -167,9 +168,9 @@
           </a>
           <!-- eslint-enable svelte/no-navigation-without-resolve -->
         {/if}
-        {#if m.body}
+        {#if line.body}
           <p class="mt-1 text-sm break-words whitespace-pre-wrap" data-testid="call-chat-body">
-            {m.body}
+            {line.body}
           </p>
         {/if}
       </li>
@@ -190,7 +191,7 @@
       <button
         type="button"
         class="text-neutral-400 hover:text-white"
-        aria-label="Dismiss"
+        aria-label={m.calls_view_dismiss()}
         onclick={() => chat.dismissProblem()}><X class="size-4" /></button
       >
     </div>
@@ -201,7 +202,7 @@
     onsubmit={submit}
     data-testid="call-chat-form"
   >
-    <label class="sr-only" for="call-chat-draft">Write a message</label>
+    <label class="sr-only" for="call-chat-draft">{m.calls_chat_draft_label()}</label>
     <textarea
       bind:this={draftEl}
       onfocus={() => (cursorPlaced = true)}
@@ -214,7 +215,7 @@
         'min-h-10 min-w-0 flex-1 resize-none rounded-md border border-white/15 bg-neutral-950 px-3 py-2 text-sm text-neutral-50 caret-white placeholder:text-neutral-500 focus:border-white/40 focus:outline-none disabled:opacity-50',
         voiceActive && 'hidden',
       ]}
-      placeholder="Write to everyone in the call — paste or drop images"
+      placeholder={m.calls_chat_placeholder()}
       disabled={chat.sending}
       bind:value={draft}
       data-testid="call-chat-draft"></textarea>
@@ -234,7 +235,7 @@
       <button
         type="submit"
         class="grid size-10 shrink-0 place-items-center rounded-md bg-white text-neutral-900 hover:bg-white/90 disabled:opacity-50"
-        aria-label="Send"
+        aria-label={m.calls_chat_send()}
         disabled={chat.sending || draft.trim() === ''}
         data-testid="call-chat-send"><Send class="size-4" /></button
       >

@@ -7,6 +7,7 @@
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import type { ShownError } from '$lib/errors/agent-report'
+  import { m } from '$lib/paraglide/messages.js'
 
   /**
    * The host's view of a meeting's guests (proposal 844bab56): who was
@@ -30,12 +31,12 @@
 
   const statusOf = (g: CallDto['guests'][number]) =>
     g.revoked
-      ? 'Link withdrawn'
+      ? m.calls_guests_link_withdrawn()
       : g.inRoom
-        ? 'In the call'
+        ? m.calls_guests_in_call()
         : g.joined
-          ? 'Joined earlier'
-          : 'Invited'
+          ? m.calls_guests_joined_earlier()
+          : m.calls_guests_invited()
 
   async function withdraw(guestId: string) {
     error = null
@@ -78,7 +79,7 @@
       await navigator.clipboard.writeText(url)
     } catch (err) {
       error = {
-        error: `Could not copy the link (${err instanceof Error ? err.message : String(err)}).`,
+        error: m.calls_guests_copy_failed({ reason: err instanceof Error ? err.message : String(err) }),
         agent: null,
       }
     }
@@ -87,7 +88,7 @@
 
 <div class="flex flex-col gap-4" data-testid="meeting-guests">
   {#if call.guests.length === 0}
-    <p class="text-sm text-muted-foreground">No guests yet.</p>
+    <p class="text-sm text-muted-foreground">{m.calls_guests_none()}</p>
   {:else}
     <ul class="flex flex-col divide-y divide-border rounded-lg border border-border">
       {#each call.guests as g (g.id)}
@@ -110,7 +111,7 @@
               variant="outline"
               disabled={busy}
               onclick={() => withdraw(g.id)}
-              aria-label={`Withdraw the link of ${g.email}`}>Withdraw</Button
+              aria-label={m.calls_guests_withdraw_link_of({ email: g.email })}>{m.calls_guests_withdraw()}</Button
             >
           {/if}
         </li>
@@ -120,7 +121,7 @@
 
   {#if call.state !== 'ended' && call.state !== 'missed' && call.state !== 'declined'}
     <form class="flex flex-col gap-1.5" onsubmit={invite}>
-      <Label for="meeting-guests-more">Invite more (email)</Label>
+      <Label for="meeting-guests-more">{m.calls_guests_invite_more()}</Label>
       <div class="flex gap-2">
         <Input
           dictation={false}
@@ -128,7 +129,7 @@
           bind:value={more}
           placeholder="name@partner.com"
         />
-        <Button type="submit" disabled={busy || more.trim() === ''}>Invite</Button>
+        <Button type="submit" disabled={busy || more.trim() === ''}>{m.calls_guests_invite()}</Button>
       </div>
     </form>
   {/if}
@@ -139,7 +140,7 @@
         class="rounded-lg border border-border bg-foreground/[0.03] px-3 py-2 text-sm"
         role="status"
       >
-        Email isn’t set up — copy the link instead.
+        {m.calls_form_mail_off()}
       </p>
     {/if}
     <ul class="flex flex-col gap-1">
@@ -147,18 +148,18 @@
         <li class="flex items-center gap-2 text-sm">
           <span class="min-w-0 flex-1 truncate"
             >{inv.email} · {inv.emailed
-              ? 'Emailed'
+              ? m.calls_form_emailed()
               : inv.error
-                ? `Not sent: ${inv.error}`
-                : 'Not emailed'}</span
+                ? m.calls_form_not_sent({ error: inv.error })
+                : m.calls_form_not_emailed()}</span
           >
           <Button
             type="button"
             size="sm"
             variant="outline"
-            aria-label={`Copy link for ${inv.email}`}
+            aria-label={m.calls_form_copy_link_for({ email: inv.email })}
             onclick={() => copy(inv.url)}
-            ><Copy class="size-4" aria-hidden="true" /> Copy link</Button
+            ><Copy class="size-4" aria-hidden="true" /> {m.calls_form_copy_link()}</Button
           >
         </li>
       {/each}

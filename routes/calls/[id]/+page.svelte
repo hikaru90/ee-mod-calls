@@ -13,6 +13,7 @@
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
   import type { PageProps } from '$lib/module-kit/types'
+  import { m } from '$lib/paraglide/messages.js'
   import { docTitle } from '$lib/shell/title'
   import { TRANSCRIPT_CHUNK_MS } from '../../../transcript'
   import { browserActiveCall } from '../../../ui/active-call.svelte'
@@ -110,7 +111,7 @@
     if (decision === 'allow') return
     // On an unload, cancelling makes the browser ask "leave this page?" itself.
     nav.cancel()
-    if (decision === 'block') notice = "You're in a call. Hang up first to leave it."
+    if (decision === 'block') notice = m.calls_page_hang_up_first()
   })
 
   function leave() {
@@ -131,7 +132,7 @@
   }
 </script>
 
-<svelte:head><title>{docTitle(data.call.title, 'Calls')}</title></svelte:head>
+<svelte:head><title>{docTitle(data.call.title, m.calls_list_title())}</title></svelte:head>
 
 <div class="relative flex h-dvh flex-col" data-testid="call-tab">
   {#if notice}
@@ -144,7 +145,7 @@
       <button
         type="button"
         class="text-neutral-400 hover:text-white"
-        aria-label="Dismiss"
+        aria-label={m.calls_page_dismiss()}
         onclick={() => (notice = null)}><X class="size-4" /></button
       >
     </div>
@@ -163,7 +164,7 @@
       <button
         type="button"
         class="text-neutral-400 hover:text-white"
-        aria-label="Dismiss"
+        aria-label={m.calls_page_dismiss()}
         onclick={() => (openError = null)}><X class="size-4" /></button
       >
     </div>
@@ -173,7 +174,7 @@
       {active}
       call={data.call}
       me={data.me}
-      leaveLabel={closable ? 'Close' : 'Back to calls'}
+      leaveLabel={closable ? m.calls_page_close() : m.calls_page_back_to_calls()}
       onleave={leave}
       onhungup={hungUp}
       onopen={openOther}

@@ -2,6 +2,7 @@ import type { ActiveCall } from './active-call.svelte'
 import type { BrainAnswerDto, BrainClient, CallDto, SharedBrainAnswerDto } from '$lib/calls/client'
 import { shownProblemOf } from '$lib/calls/client'
 import type { ShownError } from '$lib/errors/agent-report'
+import { m } from '$lib/paraglide/messages.js'
 
 /**
  * The Company Brain in a call, my side (modules/calls/brain.ts): its switch
@@ -78,7 +79,7 @@ export class CallBrain {
     try {
       this.#answers = await this.#d.client.myBrainAnswers(call.id)
     } catch (err) {
-      this.#problem = shownProblemOf(err, 'Your earlier answers could not be loaded: ')
+      this.#problem = shownProblemOf(err, m.calls_brain_load_failed())
     }
   }
 
@@ -93,7 +94,7 @@ export class CallBrain {
     } catch (err) {
       this.#problem = shownProblemOf(
         err,
-        `The Company Brain could not be switched ${on ? 'on' : 'off'}: `,
+        on ? m.calls_brain_switch_on_failed() : m.calls_brain_switch_off_failed(),
       )
     } finally {
       this.#pending = null
@@ -126,7 +127,7 @@ export class CallBrain {
       this.#d.active.update(await this.#d.client.shareBrainAnswer(call.id, answerId))
       this.#answers = this.#answers.map((a) => (a.id === answerId ? { ...a, shared: true } : a))
     } catch (err) {
-      this.#problem = shownProblemOf(err, 'The answer could not be shared: ')
+      this.#problem = shownProblemOf(err, m.calls_brain_share_failed())
     }
   }
 }

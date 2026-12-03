@@ -34,6 +34,7 @@
   import UserAvatar from '$lib/components/user-avatar.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
   import type { PageProps } from '$lib/module-kit/types'
+  import { m } from '$lib/paraglide/messages.js'
   import { docTitle } from '$lib/shell/title'
   import CallNowButton from '../../ui/call-now-button.svelte'
   import CallRowSummary from '../../ui/call-row-summary.svelte'
@@ -90,7 +91,7 @@
     const current = presence.current
     if (current && current.id !== c.id) {
       joinError = {
-        error: `You're already in a call (${current.title}). Hang up first to join this one.`,
+        error: m.calls_list_already_in_call_join({ title: current.title }),
         agent: null,
       }
       return
@@ -116,7 +117,11 @@
     const today = new Date()
     const yesterday = new Date(today.getTime() - 86_400_000)
     const same = (a: Date, b: Date) => a.toDateString() === b.toDateString()
-    const day = same(d, today) ? 'Today' : same(d, yesterday) ? 'Yesterday' : dayFmt.format(d)
+    const day = same(d, today)
+      ? m.calls_list_today()
+      : same(d, yesterday)
+        ? m.calls_list_yesterday()
+        : dayFmt.format(d)
     return `${day}, ${timeFmt.format(d)}`
   }
   const inRoom = (c: CallDto) => c.participants.filter((p) => p.inRoom).length
@@ -165,7 +170,7 @@
       if (current) {
         throw new CallRequestError({
           kind: 'failed',
-          message: `You're already in a call (${current.title}). Hang up first to start another one.`,
+          message: m.calls_list_already_in_call_start({ title: current.title }),
           agent: null,
         })
       }
@@ -198,7 +203,7 @@
   })
 </script>
 
-<svelte:head><title>{docTitle('Calls')}</title></svelte:head>
+<svelte:head><title>{docTitle(m.calls_list_title())}</title></svelte:head>
 
 {#snippet contextIcon(c: CallDto)}
   {#if c.contextKind === 'channel'}<Hash
@@ -208,19 +213,17 @@
 {/snippet}
 
 <PageFrame testid="calls">
-  <PageHeader title="Calls" part="calls">
+  <PageHeader title={m.calls_list_title()} part="calls">
     {#snippet info()}
       <p>
-        Video calls with your team and with people outside the company. Call from a direct message
-        or channel header, or start a new call here: guests get a personal link that works in the
-        browser.
+        {m.calls_list_info()}
       </p>
     {/snippet}
     {#snippet actions()}
       <div class="flex items-start gap-2">
         <CallNowButton schedule={scheduleCall} />
         <Button onclick={openNew} data-testid="calls-new-call">
-          <Video class="size-4" aria-hidden="true" /> New call
+          <Video class="size-4" aria-hidden="true" /> {m.calls_list_new_call()}
         </Button>
       </div>
     {/snippet}
@@ -232,15 +235,13 @@
       role="status"
       data-testid="calls-not-configured"
     >
-      {data.notConfigured}. Video calls need the company's call server; an owner or admin can turn
-      it on for this server. Until then you can still invite people to a call on another service
-      (Zoom, Teams, Google Meet …).
+      {m.calls_list_not_configured({ reason: data.notConfigured })}
     </p>
   {/if}
 
   {#if live.length > 0}
     <section class="mt-8 max-w-2xl" aria-labelledby="calls-live">
-      <h2 id="calls-live" class="text-sm font-semibold text-muted-foreground">Live now</h2>
+      <h2 id="calls-live" class="text-sm font-semibold text-muted-foreground">{m.calls_list_live_now()}</h2>
       {#if joinError}<ErrorNotice
           class="mt-2"
           testid="calls-join-error"
@@ -266,12 +267,14 @@
               </p>
               <p class="truncate text-xs text-muted-foreground">
                 {c.externalUrl
-                  ? 'On another service'
+                  ? m.calls_list_on_another_service()
                   : c.state === 'ringing'
-                    ? `Ringing · started by ${c.startedByName}`
+                    ? m.calls_list_ringing({ name: c.startedByName })
                     : c.state === 'scheduled'
-                      ? `Open to join · ${c.scheduledEnd ? `until ${timeFmt.format(new Date(c.scheduledEnd))}` : ''}`
-                      : `In progress · ${inRoom(c)} in the call`}
+                      ? c.scheduledEnd
+                        ? m.calls_list_open_until({ time: timeFmt.format(new Date(c.scheduledEnd)) })
+                        : m.calls_list_open_to_join()
+                      : m.calls_list_in_progress({ count: inRoom(c) })}
               </p>
             </div>
             {#if hosting(c)}
@@ -280,7 +283,9 @@
                 variant="outline"
                 onclick={() => (guestsOf = c)}
                 data-testid="calls-guests"
-                >Guests{c.guests.length ? ` (${c.guests.length})` : ''}</Button
+                >{c.guests.length
+                  ? m.calls_list_guests_count({ count: c.guests.length })
+                  : m.calls_list_guests()}</Button
               >
             {/if}
             <Button
@@ -288,11 +293,11 @@
               class="bg-emerald-600 text-white hover:bg-emerald-700"
               onclick={() => joinCall(c)}
               data-testid="calls-join"
-              >{#if c.externalUrl}<ExternalLink class="size-3.5" aria-hidden="true" /> Open link{:else}{c.participants.some(
+              >{#if c.externalUrl}<ExternalLink class="size-3.5" aria-hidden="true" /> {m.calls_list_open_link()}{:else}{c.participants.some(
                   (p) => p.userId === data.me && p.joinedAt !== null,
                 )
-                  ? 'Rejoin'
-                  : 'Join'}{/if}</Button
+                  ? m.calls_list_rejoin()
+                  : m.calls_list_join()}{/if}</Button
             >
           </li>
         {/each}
@@ -302,7 +307,7 @@
 
   {#if upcoming.length > 0}
     <section class="mt-8 max-w-2xl" aria-labelledby="calls-upcoming">
-      <h2 id="calls-upcoming" class="text-sm font-semibold text-muted-foreground">Upcoming</h2>
+      <h2 id="calls-upcoming" class="text-sm font-semibold text-muted-foreground">{m.calls_list_upcoming()}</h2>
       <ul
         class="mt-2 divide-y divide-border rounded-lg border border-border"
         data-testid="calls-upcoming"
@@ -324,12 +329,10 @@
                 <time datetime={c.scheduledStart}
                   >{whenFmt.format(new Date(c.scheduledStart!))}</time
                 >
-                {#if c.guests.length}· {c.guests.filter((g) => !g.revoked).length} guest{c.guests.filter(
-                    (g) => !g.revoked,
-                  ).length === 1
-                    ? ''
-                    : 's'}{/if}
-                {#if c.externalUrl}· on another service{/if}
+                {#if c.guests.length}{@const n = c.guests.filter((g) => !g.revoked).length}· {n === 1
+                    ? m.calls_list_guest_one({ count: n })
+                    : m.calls_list_guest_other({ count: n })}{/if}
+                {#if c.externalUrl}· {m.calls_list_on_another_service_lower()}{/if}
               </p>
             </div>
             {#if hosting(c)}
@@ -337,7 +340,7 @@
                 size="sm"
                 variant="outline"
                 onclick={() => (guestsOf = c)}
-                data-testid="calls-guests">Guests</Button
+                data-testid="calls-guests">{m.calls_list_guests()}</Button
               >
             {/if}
           </li>
@@ -347,10 +350,10 @@
   {/if}
 
   <section class="mt-8 max-w-2xl" aria-labelledby="calls-recent">
-    <h2 id="calls-recent" class="text-sm font-semibold text-muted-foreground">Recent</h2>
+    <h2 id="calls-recent" class="text-sm font-semibold text-muted-foreground">{m.calls_list_recent()}</h2>
     {#if recent.length === 0}
       <p class="mt-2 text-sm text-muted-foreground" data-testid="calls-empty">
-        No calls yet. Your calls and meetings will be listed here.
+        {m.calls_list_empty()}
       </p>
     {:else}
       <ul
@@ -375,11 +378,11 @@
             >
               {#if h.tone === 'missed'}<PhoneMissed
                   class="size-4"
-                  aria-label="Missed"
+                  aria-label={m.calls_list_missed()}
                 />{:else if h.direction === 'outgoing'}<PhoneOutgoing
                   class="size-4"
-                  aria-label="Outgoing"
-                />{:else}<PhoneIncoming class="size-4" aria-label="Incoming" />{/if}
+                  aria-label={m.calls_list_outgoing()}
+                />{:else}<PhoneIncoming class="size-4" aria-label={m.calls_list_incoming()} />{/if}
             </span>
             <div class="min-w-0 flex-1">
               {#if c.contextKind === 'meeting'}
@@ -420,7 +423,7 @@
                 href={`${resolve('/calls')}/${encodeURIComponent(c.id)}/transcript`}
                 class="inline-flex shrink-0 items-center gap-1 rounded-full bg-foreground/[0.06] px-2.5 py-1 text-xs font-medium hover:bg-foreground/[0.1]"
                 data-testid="calls-transcript-link"
-                ><FileText class="size-3.5" aria-hidden="true" />Transcript</a
+                ><FileText class="size-3.5" aria-hidden="true" />{m.calls_list_transcript()}</a
               >
               <!-- eslint-enable svelte/no-navigation-without-resolve -->
             {/if}
@@ -435,7 +438,7 @@
               </div>
             {:else if (c.state === 'ended' || c.state === 'missed' || c.state === 'declined') && !data.transcripts[c.id] && c.participants.some((p) => p.userId === data.me && p.joinedAt !== null)}
               <p class="basis-full pl-11 text-xs text-muted-foreground" data-testid="calls-summary-none">
-                No transcript for this call
+                {m.calls_list_no_transcript()}
               </p>
             {/if}
           </li>
@@ -448,8 +451,8 @@
 <Dialog.Root bind:open={newOpen}>
   <Dialog.Content class="max-h-[90dvh] max-w-lg overflow-y-auto">
     <Dialog.Header>
-      <Dialog.Title>New call</Dialog.Title>
-      <Dialog.Description>Invite guests by email and colleagues — now or later.</Dialog.Description>
+      <Dialog.Title>{m.calls_list_new_call()}</Dialog.Title>
+      <Dialog.Description>{m.calls_list_new_call_description()}</Dialog.Description>
     </Dialog.Header>
     {#key newKey}
       <NewCallForm
@@ -469,7 +472,7 @@
 <Dialog.Root open={guestsOf !== null} onOpenChange={(o) => !o && (guestsOf = null)}>
   <Dialog.Content class="max-h-[90dvh] max-w-lg overflow-y-auto">
     <Dialog.Header>
-      <Dialog.Title>Guests</Dialog.Title>
+      <Dialog.Title>{m.calls_list_guests()}</Dialog.Title>
       <Dialog.Description>{guestsOf?.title}</Dialog.Description>
     </Dialog.Header>
     {#if guestsOf}

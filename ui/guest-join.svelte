@@ -14,6 +14,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
+  import { m } from '$lib/paraglide/messages.js'
   import CallView from './call-view.svelte'
 
   /**
@@ -73,19 +74,18 @@
 
   const dayFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' })
   const timeFmt = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
-  const company = $derived(view?.companyName ? ` (${view.companyName})` : '')
 
   const headline = $derived.by(() => {
-    if (!view) return 'This link doesn’t work'
+    if (!view) return m.calls_guest_not_found_title()
     switch (view.status) {
       case 'too_early':
-        return 'This call hasn’t opened yet'
+        return m.calls_guest_too_early_title()
       case 'expired':
-        return 'This link has expired'
+        return m.calls_guest_expired_title()
       case 'over':
-        return 'This call is over'
+        return m.calls_guest_over_title()
       case 'revoked':
-        return 'This invitation was withdrawn'
+        return m.calls_guest_revoked_title()
       default:
         return view.title
     }
@@ -100,7 +100,7 @@
     e.preventDefault()
     error = null
     if (!name.trim()) {
-      error = 'Enter your name so the others know who you are.'
+      error = m.calls_guest_name_required()
       return
     }
     step = 'preview'
@@ -112,8 +112,8 @@
         err instanceof DOMException &&
         (err.name === 'NotAllowedError' || err.name === 'SecurityError')
       mediaProblem = denied
-        ? 'Your browser blocked the camera and microphone. Allow them for this page (the icon in the address bar), or join without them.'
-        : `Your camera or microphone did not start (${err instanceof Error ? err.message : String(err)}). You can join without them.`
+        ? m.calls_guest_media_blocked()
+        : m.calls_guest_media_failed({ error: err instanceof Error ? err.message : String(err) })
       micOn = false
       camOn = false
     }
@@ -183,7 +183,7 @@
         {active}
         {call}
         me={view.identity}
-        leaveLabel="Back"
+        leaveLabel={m.calls_guest_back()}
         onleave={back}
         onhungup={() => {}}
         onopen={() => {}}
@@ -197,7 +197,9 @@
     <PublicFrame
       title={headline}
       subtitle={view && view.status === 'ok'
-        ? `${view.hostName}${company} invited you to a video call.`
+        ? view.companyName
+          ? m.calls_guest_invited_company({ host: view.hostName, company: view.companyName })
+          : m.calls_guest_invited({ host: view.hostName })
         : null}
     >
       <div
@@ -207,29 +209,35 @@
       >
         {#if !view}
           <p>
-            Check that you opened the whole link from your invitation, or ask the person who invited
-            you for a new one.
+            {m.calls_guest_not_found_body()}
           </p>
         {:else if view.status === 'too_early'}
           <p>
-            <strong class="text-foreground">{view.title}</strong> starts {dayFmt.format(
-              new Date(view.scheduledStart),
-            )}. The call opens at
-            {timeFmt.format(new Date(view.opensAt))} — come back then with the same link.
+            <strong class="text-foreground">{view.title}</strong>
+            {m.calls_guest_too_early_body({
+              start: dayFmt.format(new Date(view.scheduledStart)),
+              opens: timeFmt.format(new Date(view.opensAt)),
+            })}
           </p>
         {:else if view.status === 'expired'}
           <p>
-            It worked until {dayFmt.format(new Date(view.closesAt))}. Ask {view.hostName} for a new invitation.
+            {m.calls_guest_expired_body({
+              date: dayFmt.format(new Date(view.closesAt)),
+              host: view.hostName,
+            })}
           </p>
         {:else if view.status === 'over'}
-          <p>{view.hostName} ended <strong class="text-foreground">{view.title}</strong>.</p>
+          <p>
+            {m.calls_guest_over_before({ host: view.hostName })}
+            <strong class="text-foreground">{view.title}</strong>{m.calls_guest_over_after()}
+          </p>
         {:else if view.status === 'revoked'}
           <p>
-            {view.hostName} withdrew your invitation to
-            <strong class="text-foreground">{view.title}</strong>.
+            {m.calls_guest_revoked_before({ host: view.hostName })}
+            <strong class="text-foreground">{view.title}</strong>{m.calls_guest_revoked_after()}
           </p>
         {:else if view.onNow}
-          <p>The call is on now.</p>
+          <p>{m.calls_guest_on_now()}</p>
         {:else}
           <p>
             {dayFmt.format(new Date(view.scheduledStart))} – {timeFmt.format(
@@ -243,7 +251,7 @@
         {#if step === 'name'}
           <form class="mt-6 flex flex-col gap-3" onsubmit={next} novalidate>
             <div class="flex flex-col gap-1.5">
-              <Label for="guest-name">Your name</Label>
+              <Label for="guest-name">{m.calls_guest_your_name()}</Label>
               <Input
                 id="guest-name"
                 bind:value={name}
@@ -257,9 +265,9 @@
                 {error}
                 attempted="A guest joining a call from their link"
               />{/if}
-            <Button type="submit" data-testid="guest-continue">Continue</Button>
+            <Button type="submit" data-testid="guest-continue">{m.calls_guest_continue()}</Button>
             <p class="text-center text-xs text-muted-foreground">
-              No account, no install — the call runs in this browser. You join as a guest.
+              {m.calls_guest_no_account()}
             </p>
           </form>
         {:else}
@@ -276,7 +284,7 @@
                 ></video>
               {:else}
                 <div class="grid size-full place-items-center text-sm text-neutral-400">
-                  Camera off
+                  {m.calls_guest_camera_off()}
                 </div>
               {/if}
               <span
@@ -291,7 +299,7 @@
                   'grid size-11 place-items-center rounded-full',
                   micOn ? 'bg-foreground/[0.08]' : 'bg-foreground text-background',
                 ]}
-                aria-label={micOn ? 'Mute' : 'Unmute'}
+                aria-label={micOn ? m.calls_view_mute() : m.calls_view_unmute()}
                 aria-pressed={!micOn}
                 disabled={!preview}
                 onclick={() => toggle('audio')}
@@ -303,7 +311,7 @@
                   'grid size-11 place-items-center rounded-full',
                   camOn ? 'bg-foreground/[0.08]' : 'bg-foreground text-background',
                 ]}
-                aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
+                aria-label={camOn ? m.calls_view_camera_off() : m.calls_view_camera_on()}
                 aria-pressed={!camOn}
                 disabled={!preview}
                 onclick={() => toggle('video')}
@@ -321,14 +329,13 @@
               class="text-center text-xs text-muted-foreground"
               data-testid="guest-transcript-notice"
             >
-              This call is transcribed: what you say is written down for the people in the call. You
-              can turn it off for your microphone in the call.
+              {m.calls_guest_transcript_notice()}
             </p>
-            <Button type="button" onclick={join} data-testid="guest-join">Join the call</Button>
+            <Button type="button" onclick={join} data-testid="guest-join">{m.calls_guest_join()}</Button>
             <button
               type="button"
               class="text-xs text-muted-foreground hover:text-foreground"
-              onclick={() => (stopPreview(), (step = 'name'))}>Change name</button
+              onclick={() => (stopPreview(), (step = 'name'))}>{m.calls_guest_change_name()}</button
             >
           </div>
         {/if}
