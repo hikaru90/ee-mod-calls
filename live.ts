@@ -9,7 +9,7 @@ import { CALLS_NOTIFY_CHANNEL, dbCallsStore } from './db-store'
 import { CallsError } from './errors'
 import { CallsHub } from './hub'
 import { liveRoomControl, livekitConfig } from './livekit'
-import { createCallsService, type CallsCalendar, type CallSpeech, type CallsService } from './service'
+import { createCallsService, type CallRingNotice, type CallsCalendar, type CallSpeech, type CallsService } from './service'
 import { RING_TIMEOUT_MS } from './state'
 import { dbTranscriptStore } from './transcript-db-store'
 
@@ -62,6 +62,36 @@ const liveSpeech: CallSpeech = async ({ userId, audio }) => {
     if (isLlmNotConfiguredError(err)) throw new CallsError('unavailable', err instanceof Error ? err.message : String(err))
     throw new Error(`speech to text failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
   }
+}
+
+/**
+ * Wish bfee466e: ringing on each person's devices (their own language, read in
+ * their own scope like every push to a person); a person without a device with
+ * notifications on is skipped (the in-app card still rings). Every person is
+ * tried; failures are thrown together after.
+ */
+const liveRing: CallRingNotice = {
+  async ringing({ call, userIds }) {
+    const [{ pushToPerson }, { memberUiLocale }, { ringNotification }] = await Promise.all([
+      import('$lib/server/push/person'),
+      import('$lib/server/members/language-db'),
+      import('./ring-push'),
+    ])
+    await eachPerson(userIds, async (u) => {
+      await pushToPerson(u, ringNotification(call, await memberUiLocale(u)))
+    })
+  },
+  async stopped({ callId, userIds }) {
+    const [{ pushToPerson }, { ringTag }] = await Promise.all([import('$lib/server/push/person'), import('./ring-push')])
+    await eachPerson(userIds, async (u) => {
+      await pushToPerson(u, { clear: ringTag(callId) })
+    })
+  },
+}
+
+async function eachPerson(userIds: string[], send: (userId: string) => Promise<void>): Promise<void> {
+  const failed = (await Promise.allSettled(userIds.map(send))).filter((r) => r.status === 'rejected')
+  if (failed.length > 0) throw new AggregateError(failed.map((r) => r.reason), `${failed.length} of ${userIds.length} ring pushes failed`)
 }
 
 /**
@@ -141,6 +171,7 @@ export function callsService(ports: CallsPorts): Promise<CallsService> {
       },
       origin: () => normalizeAuthOrigin(env.ORIGIN),
       companyName: () => foundingCompanyName(),
+      ring: liveRing,
     })
     const sweep = setInterval(() => {
       service.expireRinging().catch((err) => console.error('[calls] ring-timeout sweep failed', err))

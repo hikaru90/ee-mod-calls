@@ -275,3 +275,43 @@ describe('agents', () => {
     await expect(service.end({ kind: 'agent', id: 'agent:2' }, m.id)).rejects.toMatchObject({ code: 'not_found' })
   })
 })
+
+describe('ring notices outside the app (wish bfee466e)', () => {
+  it('a new call tells each person it rings for; accepting stops it for them only', async () => {
+    const { service, user, rings } = fixture()
+    const call = await service.start(user('ben'), { contextKind: 'channel', contextId: 'ch-general' })
+    expect(rings).toEqual([{ kind: 'ringing', callId: call.id, userIds: ['ann', 'cat'] }])
+    await service.accept('ann', call.id)
+    expect(rings.at(-1)).toEqual({ kind: 'stopped', callId: call.id, userIds: ['ann'] })
+  })
+
+  it('declining, and the ring window running out, stop the ring', async () => {
+    const { service, user, rings, clock } = fixture()
+    const a = await service.start(user('ann'), { contextKind: 'dm', contextId: 'dm-ann-ben' })
+    await service.decline('ben', a.id)
+    expect(rings.at(-1)).toEqual({ kind: 'stopped', callId: a.id, userIds: ['ben'] })
+    const b = await service.start(user('dan'), { contextKind: 'meeting', userIds: ['cat'] })
+    expect(rings.at(-1)).toEqual({ kind: 'ringing', callId: b.id, userIds: ['cat'] })
+    clock.tick(RING_TIMEOUT_MS)
+    await service.expireRinging()
+    expect(rings.at(-1)).toEqual({ kind: 'stopped', callId: b.id, userIds: ['cat'] })
+  })
+
+  it('a failed notice is logged and never fails starting the call', async () => {
+    const { service, user, deps } = fixture()
+    deps.ring.ringing = async () => {
+      throw new Error('push service down')
+    }
+    const logged: unknown[][] = []
+    const orig = console.error
+    console.error = (...a: unknown[]) => void logged.push(a)
+    try {
+      const call = await service.start(user('ann'), { contextKind: 'dm', contextId: 'dm-ann-ben' })
+      expect(call.state).toBe('ringing')
+    } finally {
+      console.error = orig
+    }
+    expect(logged).toHaveLength(1)
+    expect(String(logged[0][0])).toContain('ring notice')
+  })
+})

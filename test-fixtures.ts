@@ -109,6 +109,8 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     off: false,
     refuse: null as string | null,
   }
+  /** Ring notices (wish bfee466e): who was told a call rings / stopped ringing for them. */
+  const rings: Array<{ kind: 'ringing' | 'stopped'; callId: string; userIds: string[] }> = []
   const env = opts.env ?? TEST_LIVEKIT_ENV
   const deps: CallsDeps = {
     store,
@@ -147,10 +149,18 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
         return 'placed'
       },
     },
+    ring: {
+      async ringing({ call, userIds }) {
+        rings.push({ kind: 'ringing', callId: call.id, userIds })
+      },
+      async stopped({ callId, userIds }) {
+        rings.push({ kind: 'stopped', callId, userIds })
+      },
+    },
     now: clock.now,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
   }
   const service = createCallsService(deps)
   const user = (userId: string) => ({ kind: 'user' as const, userId })
-  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, chat, calendar }
+  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, chat, calendar, rings }
 }

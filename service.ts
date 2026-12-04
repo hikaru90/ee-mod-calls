@@ -146,8 +146,21 @@ export type CallsDeps = {
   chat: CallChatStore
   /** Wish 1f63200c: places a call set up here in its host's calendar (Calendar's port in the live wiring). */
   calendar: CallsCalendar
+  /** Wish bfee466e: rings people outside the app (an OS notification with Join) and stops it again. */
+  ring: CallRingNotice
   now?: () => Date
   newId?: () => string
+}
+
+/**
+ * Wish bfee466e: a call ringing for people, told outside the app (push to their
+ * devices: an OS notification with a Join action), and told again when it stops
+ * ringing for them (answered, declined, cancelled, missed) so the notification
+ * closes. Fire-and-log: a failed notice never fails the call itself.
+ */
+export type CallRingNotice = {
+  ringing(input: { call: CallDto; userIds: string[] }): Promise<void>
+  stopped(input: { callId: string; userIds: string[] }): Promise<void>
 }
 
 /**
@@ -553,10 +566,34 @@ export function createCallsService(d: CallsDeps) {
     if (errors.length > 1) throw new AggregateError(errors, `calls: ${errors.length} follow-ups of ending ${after.call.id} failed`)
   }
 
+  /**
+   * Who a stored record rings for. `before` is judged at its own start (a ring
+   * window that ran out since is still "was ringing" until it is stored as over).
+   */
+  const ringsFor = (rec: CallRecord, at: Date) => rec.participants.map((p) => p.userId).filter((u) => isRinging(rec, u, at))
+
+  /** Ring notices for a change (before null = a new call). Logged, never thrown. */
+  async function noticeRing(before: CallRecord | null, after: CallRecord, people?: Map<string, CallPerson>): Promise<void> {
+    const callId = after.call.id
+    try {
+      const was = before ? new Set(ringsFor(before, before.call.startedAt)) : new Set<string>()
+      const is = new Set(ringsFor(after, now()))
+      const started = [...is].filter((u) => !was.has(u))
+      const stopped = [...was].filter((u) => !is.has(u))
+      if (started.length > 0) await d.ring.ringing({ call: dto(after, people ?? (await peopleById())), userIds: started })
+      if (stopped.length > 0) await d.ring.stopped({ callId, userIds: stopped })
+    } catch (err) {
+      console.error(`[calls] ring notice for call ${callId} failed`, err)
+    }
+  }
+
   async function mutate(id: string, change: (rec: CallRecord) => CallRecord): Promise<CallRecord> {
     const out = await d.store.mutate(id, change)
     if (!out) throw new CallsError('not_found', 'call not found')
-    if (!sameRecord(out.before, out.after)) await afterChange(out.before, out.after)
+    if (!sameRecord(out.before, out.after)) {
+      await noticeRing(out.before, out.after)
+      await afterChange(out.before, out.after)
+    }
     return out.after
   }
 
@@ -750,6 +787,7 @@ export function createCallsService(d: CallsDeps) {
     })
     const res = await d.store.insert(rec)
     if (!res.ok) throw new Error(`calls: a meeting insert was refused as a context clash (${id})`)
+    await noticeRing(null, rec, people)
     return dto(rec, people)
   }
 
@@ -780,7 +818,11 @@ export function createCallsService(d: CallsDeps) {
         now: now(),
       })
       const res = await d.store.insert(rec)
-      if (res.ok) return dto(rec, await peopleById())
+      if (res.ok) {
+        const people = await peopleById()
+        await noticeRing(null, rec, people)
+        return dto(rec, people)
+      }
       if (res.existing) return api.accept(userId, res.existing.call.id)
     }
     throw new CallsError('conflict', 'another call in this conversation is starting; try again')
@@ -918,6 +960,7 @@ export function createCallsService(d: CallsDeps) {
       const rec = addGuests(base, guests, now())
       const res = await d.store.insert(rec)
       if (!res.ok) throw new Error(`calls: a meeting insert was refused as a context clash (${id})`)
+      await noticeRing(null, rec)
       const sent = await sendInvitations(rec, host, guests, links, timeZone)
       const calendar = input.fromCalendarEvent
         ? undefined
@@ -1367,6 +1410,7 @@ export function createCallsService(d: CallsDeps) {
           const out = await d.store.mutate(id, (r) => expireWindow(r, now()))
           if (out && !sameRecord(out.before, out.after)) {
             changed++
+            await noticeRing(out.before, out.after)
             await afterChange(out.before, out.after)
           }
         } catch (err) {
@@ -1387,6 +1431,7 @@ export function createCallsService(d: CallsDeps) {
           const out = await d.store.mutate(id, (r) => timeout(r, now()))
           if (out && !sameRecord(out.before, out.after)) {
             changed++
+            await noticeRing(out.before, out.after)
             await afterChange(out.before, out.after)
           }
         } catch (err) {
