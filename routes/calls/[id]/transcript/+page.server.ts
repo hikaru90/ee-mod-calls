@@ -6,7 +6,9 @@ import type { PageServerLoad } from '$lib/module-kit/types'
  * who were in the call (the Calls service decides: a call I may not see is
  * "not found"; one I may see but never joined is refused).
  */
-export const load = (async ({ locals, params }) => {
+export const load = (async ({ locals, params, parent }) => {
+  // Layout loads finish inside the request before this load may redirect (round 6 X3b).
+  await parent()
   if (!locals.user) throw redirect(302, '/login')
   const { liveCallsService } = await import('../../../../live')
   const { CallsError } = await import('../../../../index')

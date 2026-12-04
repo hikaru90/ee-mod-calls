@@ -7,7 +7,9 @@ import type { PageServerLoad } from '$lib/module-kit/types'
  * service; a call I may not see is "not found"). Joining — accept, token,
  * room — happens in the browser.
  */
-export const load = (async ({ locals, params }) => {
+export const load = (async ({ locals, params, parent }) => {
+  // Layout loads finish inside the request before this load may redirect (round 6 X3b).
+  await parent()
   if (!locals.user) throw redirect(302, '/login')
   const { liveCallsService } = await import('../../../live')
   const { CallsError } = await import('../../../index')

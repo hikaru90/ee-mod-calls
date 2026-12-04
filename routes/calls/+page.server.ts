@@ -9,7 +9,9 @@ import type { PageServerLoad } from '$lib/module-kit/types'
  * "New meeting" (every member may start one — owner decision 6). Whether the
  * server has LiveKit is stated plainly (`notConfigured`), never hidden.
  */
-export const load = (async ({ locals, depends }) => {
+export const load = (async ({ locals, depends, parent }) => {
+  // Layout loads finish inside the request before this load may redirect (round 6 X3b).
+  await parent()
   if (!locals.user) throw redirect(302, '/login')
   // The page's invalidate(CALLS_DEPENDENCY) reruns only this load (the island host's invalidate).
   depends(CALLS_DEPENDENCY)
