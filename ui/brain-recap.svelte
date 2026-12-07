@@ -48,7 +48,7 @@
     <div
       class={[
         'rounded-lg p-4 text-sm',
-        tone === 'dark' ? 'bg-white/5 text-neutral-50' : 'bg-white text-foreground',
+        tone === 'dark' ? 'bg-white/5 text-neutral-50' : 'bg-card text-foreground',
       ]}
     >
       <p class={['text-xs', tone === 'dark' ? 'text-neutral-400' : 'text-muted-foreground']}>

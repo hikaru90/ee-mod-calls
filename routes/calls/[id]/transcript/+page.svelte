@@ -144,7 +144,7 @@
     {/if}
     {#if turns.length === 0}
       <p
-        class="rounded-xl bg-white p-6 text-center text-sm text-muted-foreground"
+        class="rounded-xl bg-card p-6 text-center text-sm text-muted-foreground"
         data-testid="call-transcript-empty"
       >
         {m.calls_transcript_empty()}
@@ -157,7 +157,7 @@
         ]}
       >
         <ol
-          class="flex flex-col gap-3 rounded-xl bg-white p-4 sm:p-6"
+          class="flex flex-col gap-3 rounded-xl bg-card p-4 sm:p-6"
           data-testid="call-transcript-turns"
         >
           {#each turns as t (t.key)}
@@ -185,7 +185,7 @@
         </ol>
         {#if chatLines.length > 0}
           <aside
-            class="flex flex-col gap-3 rounded-xl bg-white p-4 lg:sticky lg:top-4"
+            class="flex flex-col gap-3 rounded-xl bg-card p-4 lg:sticky lg:top-4"
             aria-label={m.calls_transcript_chat_in_call()}
             data-testid="call-transcript-chat-panel"
           >
