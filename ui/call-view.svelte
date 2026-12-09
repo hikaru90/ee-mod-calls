@@ -655,13 +655,25 @@
         class="flex flex-wrap items-center justify-center gap-1.5 border-t border-white/10 px-2 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-3"
         data-testid="call-controls"
       >
-        {@render control(
-          s.mic ? m.calls_view_mute() : m.calls_view_unmute(),
-          !s.mic,
-          'call-mic',
-          s.mic,
-          () => active.turn('microphone', !s.mic),
-        )}
+        <div class="relative">
+          {#if active.mutedButSpeaking && !s.mic}
+            <button
+              type="button"
+              class="absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-900 shadow-lg hover:bg-white/90"
+              role="status"
+              data-testid="call-muted-hint"
+              onclick={() => active.unmuteFromHint()}
+              ><MicOff class="mr-1 inline size-3.5" aria-hidden="true" />{m.calls_view_muted_hint()}</button
+            >
+          {/if}
+          {@render control(
+            s.mic ? m.calls_view_mute() : m.calls_view_unmute(),
+            !s.mic,
+            'call-mic',
+            s.mic,
+            () => active.turn('microphone', !s.mic),
+          )}
+        </div>
         {@render control(
           s.camera ? m.calls_view_camera_off() : m.calls_view_camera_on(),
           !s.camera,

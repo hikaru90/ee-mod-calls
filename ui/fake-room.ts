@@ -57,6 +57,20 @@ export class FakeRoom implements CallRoom {
     return this.active[kind] ?? null
   }
   async startAudio() {}
+  /** The page listening to my muted microphone (null: not listening). */
+  mutedListener: ((level: number) => void) | null = null
+  mutedListens = 0
+  async listenWhileMuted(onLevel: (level: number) => void) {
+    this.mutedListens++
+    this.mutedListener = onLevel
+    return () => {
+      if (this.mutedListener === onLevel) this.mutedListener = null
+    }
+  }
+  /** My muted microphone hears this loudness (0–1). */
+  level(level: number) {
+    this.mutedListener?.(level)
+  }
   /** My microphone while it is on: a stand-in track (specs never record real audio). */
   readonly micTrack = {
     kind: 'audio',

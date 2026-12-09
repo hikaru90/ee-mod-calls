@@ -44,6 +44,13 @@ export type CallRoom = {
    * included); null while it is off. Call transcripts record this track.
    */
   microphoneTrack(): MediaStreamTrack | null
+  /**
+   * Listens to my microphone while I am muted (the published track is silent
+   * then, so this opens the chosen device on its own): `onLevel` gets its
+   * loudness 0–1 about ten times a second until the returned stop is called.
+   * Nothing is sent to anyone; it only lets the page say "you're muted".
+   */
+  listenWhileMuted(onLevel: (level: number) => void): Promise<() => void>
   /** Plays remote audio after a click when the browser blocked autoplay. */
   startAudio(): Promise<void>
   participants(): CallParticipant[]

@@ -9,6 +9,7 @@ import {
 } from 'livekit-client'
 import type { CallParticipant, Device, EndReason, MediaFailure } from '$lib/calls/call-state'
 import { audioCaptureOf, videoCaptureOf, type MediaSettings } from '$lib/calls/media-settings'
+import { micLevelFromSamples } from '$lib/voice/voice-message'
 import { GUEST_ATTRIBUTE, GUEST_ROLE } from '../../../modules/calls/guest-attribute'
 import { MediaError, type CallRoom, type RoomSignal } from './room'
 
@@ -183,6 +184,33 @@ export function createLiveKitRoom(): CallRoom {
     microphoneTrack() {
       const pub = room.localParticipant.getTrackPublication(Track.Source.Microphone)
       return pub?.track && !pub.isMuted ? pub.track.mediaStreamTrack : null
+    },
+    async listenWhileMuted(onLevel) {
+      const deviceId = room.getActiveDevice('audioinput')
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: deviceId ? { deviceId: { exact: deviceId } } : true,
+      })
+      const context = new AudioContext()
+      try {
+        const analyser = context.createAnalyser()
+        analyser.fftSize = 1024
+        analyser.smoothingTimeConstant = 0.8
+        context.createMediaStreamSource(stream).connect(analyser)
+        const samples = new Uint8Array(analyser.fftSize)
+        const timer = setInterval(() => {
+          analyser.getByteTimeDomainData(samples)
+          onLevel(micLevelFromSamples(samples))
+        }, 100)
+        return () => {
+          clearInterval(timer)
+          for (const t of stream.getTracks()) t.stop()
+          void context.close().catch((err: unknown) => console.error('[calls] closing the level meter failed', err))
+        }
+      } catch (err) {
+        for (const t of stream.getTracks()) t.stop()
+        await context.close()
+        throw err
+      }
     },
     async startAudio() {
       await room.startAudio()

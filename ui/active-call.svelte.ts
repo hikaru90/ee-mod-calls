@@ -71,6 +71,13 @@ export type OpenResult = 'joining' | 'here' | 'busy'
 
 export type StartWith = { microphone: boolean; camera: boolean }
 
+/** Loudness (0–1, micLevelFromSamples) that counts as speaking into a muted microphone. */
+export const MUTED_SPEECH_LEVEL = 0.12
+/** Speaking this long while muted shows "You're muted". */
+export const MUTED_SPEECH_MS = 500
+/** Silence this long hides it again. */
+export const MUTED_SILENCE_MS = 2500
+
 type Selected = Record<DeviceKind, string | null>
 const noneSelected = (): Selected => ({ audioinput: null, audiooutput: null, videoinput: null })
 
@@ -88,6 +95,7 @@ export class ActiveCall {
   #media = $state<MediaSettings>({ ...DEFAULT_MEDIA })
   #canChooseSpeaker = $state(false)
   #canShareScreen = $state(false)
+  #mutedButSpeaking = $state(false)
 
   readonly #deps: ActiveCallDeps
   #env: CallEnv | null = null
@@ -101,6 +109,12 @@ export class ActiveCall {
   /** /hangup was sent for the current call: never twice. */
   #hungUp = false
   #listening = false
+  /** Stops listening to my muted microphone (null: not listening). */
+  #stopMutedListen: (() => void) | null = null
+  /** Bumped on every start/stop, so a listen that resolves late is stopped at once. */
+  #mutedListenTurn = 0
+  #loudSince: number | null = null
+  #quietSince: number | null = null
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- subscriber callbacks are never rendered
   #listeners = new Set<() => void>()
 
@@ -146,6 +160,10 @@ export class ActiveCall {
   }
   get canShareScreen() {
     return this.#canShareScreen
+  }
+  /** My microphone is muted and I have been speaking into it: show "You're muted". */
+  get mutedButSpeaking() {
+    return this.#mutedButSpeaking
   }
   /** Joining or in the call (not ended, not failed). */
   get inCall() {
@@ -244,7 +262,14 @@ export class ActiveCall {
           detail: err instanceof Error ? err.message : String(err),
         })
     }
+    if (device === 'microphone') this.#syncMutedListen()
     if (on && device !== 'screen') await this.refreshDevices()
+  }
+
+  /** The "You're muted" hint was clicked: unmute. */
+  unmuteFromHint(): Promise<void> {
+    this.#mutedButSpeaking = false
+    return this.turn('microphone', true)
   }
 
   /** Use this microphone / speaker / camera from now on, and remember it for this browser. */
@@ -360,7 +385,9 @@ export class ActiveCall {
       case 'reconnected':
         return this.#dispatch({ type: sig.type })
       case 'media':
-        return this.#dispatch({ type: 'media', device: sig.device, on: sig.on })
+        this.#dispatch({ type: 'media', device: sig.device, on: sig.on })
+        if (sig.device === 'microphone') this.#syncMutedListen()
+        return
       case 'audio':
         this.#audioBlocked = sig.blocked
         return
@@ -370,6 +397,7 @@ export class ActiveCall {
         this.#speaker = null
         this.#audioBlocked = false
         this.#stopListening()
+        this.#stopMutedListening()
         const call = this.#call
         if (sig.reason === 'call_over' && call) {
           this.#deps.client
@@ -380,6 +408,48 @@ export class ActiveCall {
             .catch((err: unknown) => console.error('[calls] loading the ended call failed', err))
         }
       }
+    }
+  }
+
+  /** Listen to my microphone while it is muted in a connected call; stop otherwise. */
+  #syncMutedListen() {
+    const room = this.#room
+    const want = !!room && this.#s.phase === 'connected' && !this.#s.mic
+    if (!want) return this.#stopMutedListening()
+    if (this.#stopMutedListen || !room) return
+    const turn = ++this.#mutedListenTurn
+    this.#stopMutedListen = () => {} // starting: never twice
+    room
+      .listenWhileMuted((level) => this.#onMutedLevel(level))
+      .then((stop) => {
+        if (turn === this.#mutedListenTurn) this.#stopMutedListen = stop
+        else stop()
+      })
+      .catch((err: unknown) => {
+        if (turn === this.#mutedListenTurn) this.#stopMutedListen = null
+        console.error('[calls] listening to the muted microphone failed', err)
+      })
+  }
+
+  #stopMutedListening() {
+    this.#mutedListenTurn++
+    this.#stopMutedListen?.()
+    this.#stopMutedListen = null
+    this.#loudSince = null
+    this.#quietSince = null
+    this.#mutedButSpeaking = false
+  }
+
+  #onMutedLevel(level: number) {
+    const now = Date.now()
+    if (level >= MUTED_SPEECH_LEVEL) {
+      this.#quietSince = null
+      this.#loudSince ??= now
+      if (now - this.#loudSince >= MUTED_SPEECH_MS) this.#mutedButSpeaking = true
+    } else {
+      this.#loudSince = null
+      this.#quietSince ??= now
+      if (now - this.#quietSince >= MUTED_SILENCE_MS) this.#mutedButSpeaking = false
     }
   }
 
@@ -404,6 +474,7 @@ export class ActiveCall {
   }
 
   #forget() {
+    this.#stopMutedListening()
     this.#detachRoom()
     this.#attempt++
     this.#call = null
@@ -484,8 +555,11 @@ export class ActiveCall {
       if (this.#startWith.microphone) await this.turn('microphone', true)
       if (stale()) return
       if (this.#startWith.camera) await this.turn('camera', true)
+      if (stale()) return
+      this.#syncMutedListen()
     } catch (err) {
       if (stale()) return
+      this.#stopMutedListening()
       this.#detachRoom()
       this.#stopListening()
       this.#dispatch({ type: 'failed', problem: problemOf(err) })
@@ -499,6 +573,7 @@ export class ActiveCall {
     const wasIn = this.inCall
     this.#attempt++
     this.#stopListening()
+    this.#stopMutedListening()
     if (wasIn) this.#dispatch({ type: 'disconnected', reason: 'hung_up' })
     this.#detachRoom()
     this.#participants = []

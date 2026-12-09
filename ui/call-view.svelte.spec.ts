@@ -595,3 +595,28 @@ describe('call-view.svelte: transcription indicator and my switch', () => {
     await expect.element(page.getByTestId('call-transcript-indicator')).not.toBeInTheDocument()
   })
 })
+
+describe('call-view.svelte: "You\'re muted"', () => {
+  it('speaking into the muted microphone shows the hint by the mic button; clicking it unmutes', async () => {
+    const { room, active } = setup()
+    await connected()
+    await expect.element(page.getByTestId('call-mic')).toHaveAttribute('data-on', 'true')
+    await page.getByTestId('call-mic').click()
+    await expect.element(page.getByTestId('call-mic')).toHaveAttribute('data-on', 'false')
+    await vi.waitFor(() => expect(room.mutedListener).not.toBeNull())
+    await expect.element(page.getByTestId('call-muted-hint')).not.toBeInTheDocument()
+
+    const now = vi.spyOn(Date, 'now')
+    now.mockReturnValue(10_000)
+    room.level(0.5)
+    now.mockReturnValue(10_600)
+    room.level(0.5)
+    expect(active.mutedButSpeaking).toBe(true)
+    await expect.element(page.getByTestId('call-muted-hint')).toBeVisible()
+    now.mockRestore()
+
+    await page.getByTestId('call-muted-hint').click()
+    await expect.element(page.getByTestId('call-mic')).toHaveAttribute('data-on', 'true')
+    await expect.element(page.getByTestId('call-muted-hint')).not.toBeInTheDocument()
+  })
+})
