@@ -655,7 +655,7 @@
         class="flex flex-wrap items-center justify-center gap-1.5 border-t border-white/10 px-2 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-3"
         data-testid="call-controls"
       >
-        <div class="relative">
+        <span class="relative inline-flex">
           {#if active.mutedButSpeaking && !s.mic}
             <button
               type="button"
@@ -673,7 +673,7 @@
             s.mic,
             () => active.turn('microphone', !s.mic),
           )}
-        </div>
+        </span>
         {@render control(
           s.camera ? m.calls_view_camera_off() : m.calls_view_camera_on(),
           !s.camera,
