@@ -159,16 +159,18 @@ export function createLiveKitRoom(): CallRoom {
       const video = videoCaptureOf(settings.videoQuality)
       const audioOpts = audioCaptureOf(settings.noiseCancellation)
       // What the next camera / microphone starts with (the room reads these when a track is created) ...
-      room.options.videoCaptureDefaults = {
-        ...room.options.videoCaptureDefaults,
-        resolution: video.resolution,
-      }
+      // Auto has no resolution: the key is left out, never set to undefined (livekit-client
+      // reads Object.keys of whatever resolution it finds and throws on undefined).
+      const videoDefaults = { ...room.options.videoCaptureDefaults }
+      if (video.resolution) videoDefaults.resolution = video.resolution
+      else delete videoDefaults.resolution
+      room.options.videoCaptureDefaults = videoDefaults
       room.options.audioCaptureDefaults = { ...room.options.audioCaptureDefaults, ...audioOpts }
       // ... and the ones already on restart with them.
       const lp = room.localParticipant
       const cam = lp.getTrackPublication(Track.Source.Camera)?.videoTrack
       const mic = lp.getTrackPublication(Track.Source.Microphone)?.audioTrack
-      if (cam) await cam.restartTrack({ resolution: video.resolution })
+      if (cam) await cam.restartTrack(video.resolution ? { resolution: video.resolution } : {})
       if (mic) await mic.restartTrack(audioOpts)
     },
     async switchDevice(kind, deviceId) {
