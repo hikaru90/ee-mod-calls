@@ -57,6 +57,14 @@ export class FakeRoom implements CallRoom {
     return this.active[kind] ?? null
   }
   async startAudio() {}
+  resumes = 0
+  /** What resume() reports (false: sound stays blocked); a string makes it throw. */
+  resumeResult: boolean | string = true
+  async resume() {
+    this.resumes++
+    if (typeof this.resumeResult === 'string') throw new Error(this.resumeResult)
+    return this.resumeResult
+  }
   /** The page listening to my muted microphone (null: not listening). */
   mutedListener: ((level: number) => void) | null = null
   mutedListens = 0
@@ -140,18 +148,65 @@ export const defaultDevices = (): DeviceInfo[] => [
 ]
 
 export class FakeWindow {
-  private readonly fns = new Set<() => void>()
-  addEventListener(_type: 'pagehide', fn: () => void) {
+  private readonly fns = new Set<(e: { persisted: boolean }) => void>()
+  addEventListener(_type: 'pagehide', fn: (e: { persisted: boolean }) => void) {
     this.fns.add(fn)
   }
-  removeEventListener(_type: 'pagehide', fn: () => void) {
+  removeEventListener(_type: 'pagehide', fn: (e: { persisted: boolean }) => void) {
     this.fns.delete(fn)
   }
-  pagehide() {
+  /** persisted: the page goes to the back/forward cache (a phone switching apps), not away. */
+  pagehide(persisted = false) {
+    for (const fn of [...this.fns]) fn({ persisted })
+  }
+  get listening() {
+    return this.fns.size
+  }
+}
+
+export class FakeDocument {
+  visibilityState: 'visible' | 'hidden' = 'visible'
+  private readonly fns = new Set<() => void>()
+  addEventListener(_type: 'visibilitychange', fn: () => void) {
+    this.fns.add(fn)
+  }
+  removeEventListener(_type: 'visibilitychange', fn: () => void) {
+    this.fns.delete(fn)
+  }
+  show(state: 'visible' | 'hidden') {
+    this.visibilityState = state
     for (const fn of [...this.fns]) fn()
   }
   get listening() {
     return this.fns.size
+  }
+}
+
+export class FakeMediaSession {
+  title: string | null = null
+  playing = false
+  show(title: string) {
+    this.title = title
+    this.playing = true
+  }
+  clear() {
+    this.title = null
+    this.playing = false
+  }
+}
+
+export class FakeWakeLock {
+  requests = 0
+  held = 0
+  async request() {
+    this.requests++
+    this.held++
+    let released = false
+    return async () => {
+      if (released) return
+      released = true
+      this.held--
+    }
   }
 }
 
@@ -164,15 +219,30 @@ export function memoryStorage(
 
 export function fakeEnv(
   over: Partial<CallEnv> = {},
-): CallEnv & { win: FakeWindow; media: FakeMedia } {
+): CallEnv & {
+  win: FakeWindow
+  doc: FakeDocument
+  media: FakeMedia
+  mediaSession: FakeMediaSession
+  wakeLock: FakeWakeLock
+} {
   return {
     win: new FakeWindow(),
+    doc: new FakeDocument(),
+    mediaSession: new FakeMediaSession(),
+    wakeLock: new FakeWakeLock(),
     media: new FakeMedia(),
     storage: memoryStorage(),
     canChooseSpeaker: true,
     canShareScreen: true,
     ...over,
-  } as CallEnv & { win: FakeWindow; media: FakeMedia }
+  } as CallEnv & {
+    win: FakeWindow
+    doc: FakeDocument
+    media: FakeMedia
+    mediaSession: FakeMediaSession
+    wakeLock: FakeWakeLock
+  }
 }
 
 export const fakeCall = (

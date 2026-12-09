@@ -409,3 +409,66 @@ describe('ActiveCall: "You\'re muted" when I speak into a muted microphone', () 
     vi.restoreAllMocks()
   })
 })
+
+describe('ActiveCall: switching apps on a phone keeps the call and its sound', () => {
+  it('a pagehide into the back/forward cache (persisted) does not hang up; a real one does', async () => {
+    const { active, room, client, env } = setup()
+    active.open(fakeCall(), 'ann')
+    await settled(active)
+    env.win.pagehide(true)
+    expect(room.disconnects).toBe(0)
+    expect(client.hangup).not.toHaveBeenCalled()
+    expect(active.inCall).toBe(true)
+    env.win.pagehide(false)
+    await vi.waitFor(() => expect(client.hangup).toHaveBeenCalledWith('call-1', { keepalive: true }))
+    expect(room.disconnects).toBe(1)
+  })
+
+  it('back to visible: the room resumes its sound and the wake lock is taken again', async () => {
+    const { active, room, env } = setup()
+    active.open(fakeCall(), 'ann')
+    await settled(active)
+    await vi.waitFor(() => expect(env.wakeLock.held).toBe(1))
+    env.doc.show('hidden')
+    expect(room.resumes).toBe(0)
+    env.doc.show('visible')
+    expect(room.resumes).toBe(1)
+    await vi.waitFor(() => expect(env.wakeLock.requests).toBe(2))
+    await vi.waitFor(() => expect(env.wakeLock.held).toBe(1))
+    expect(active.audioBlocked).toBe(false)
+  })
+
+  it('sound that cannot resume shows the "click to hear the call" banner', async () => {
+    const { active, room, env } = setup()
+    active.open(fakeCall(), 'ann')
+    await settled(active)
+    room.resumeResult = false
+    env.doc.show('visible')
+    await vi.waitFor(() => expect(active.audioBlocked).toBe(true))
+    room.resumeResult = 'NotAllowedError'
+    room.emit({ type: 'audio', blocked: false })
+    env.doc.show('visible')
+    await vi.waitFor(() => expect(active.audioBlocked).toBe(true))
+  })
+
+  it('during the call the system media controls show it as playing; leaving clears them and releases the wake lock', async () => {
+    const { active, env } = setup()
+    active.open(fakeCall(), 'ann')
+    await settled(active)
+    expect(env.mediaSession.title).toBe('Ann Example, Ben Example')
+    expect(env.mediaSession.playing).toBe(true)
+    await vi.waitFor(() => expect(env.wakeLock.held).toBe(1))
+    await active.hangUp()
+    expect(env.mediaSession.playing).toBe(false)
+    expect(env.mediaSession.title).toBeNull()
+    await vi.waitFor(() => expect(env.wakeLock.held).toBe(0))
+    expect(env.doc.listening).toBe(0)
+  })
+
+  it('a browser without media session or wake lock still runs the call', async () => {
+    const { active } = setup({ env: { mediaSession: null, wakeLock: null } })
+    active.open(fakeCall(), 'ann')
+    await settled(active)
+    expect(active.state.phase).toBe('connected')
+  })
+})

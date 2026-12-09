@@ -212,6 +212,15 @@ export function createLiveKitRoom(): CallRoom {
         throw err
       }
     },
+    async resume() {
+      const mic = room.localParticipant.getTrackPublication(Track.Source.Microphone)
+      if (mic?.audioTrack && !mic.isMuted && mic.audioTrack.mediaStreamTrack.readyState === 'ended')
+        await mic.audioTrack.restartTrack()
+      await room.startAudio()
+      // A phone may pause the <audio> elements while another app is in front: play them again.
+      for (const el of audio.querySelectorAll('audio')) if (el.paused) await el.play()
+      return room.canPlaybackAudio
+    },
     async startAudio() {
       await room.startAudio()
       emit({ type: 'audio', blocked: !room.canPlaybackAudio })

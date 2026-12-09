@@ -51,6 +51,12 @@ export type CallRoom = {
    * Nothing is sent to anyone; it only lets the page say "you're muted".
    */
   listenWhileMuted(onLevel: (level: number) => void): Promise<() => void>
+  /**
+   * The page is visible again (a phone switched back from another app): play
+   * remote audio again and restart my microphone if the system ended it
+   * (unless I am muted). Resolves whether call sound plays now.
+   */
+  resume(): Promise<boolean>
   /** Plays remote audio after a click when the browser blocked autoplay. */
   startAudio(): Promise<void>
   participants(): CallParticipant[]
