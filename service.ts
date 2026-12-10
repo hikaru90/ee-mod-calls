@@ -432,6 +432,30 @@ export function createCallsService(d: CallsDeps) {
   }
 
   /** Every line of a call's chat (paged through the store). */
+  const joinedIt = (rec: CallRecord, userId: string) => rec.participants.some((p) => p.userId === userId && p.joinedAt !== null)
+
+  /** The call's recap from its whole transcript + chat, stored as the call's one shared recap. */
+  async function writeCallRecap(userId: string, rec: CallRecord): Promise<string> {
+    const id = rec.call.id
+    const view = dto(rec, await peopleById())
+    const said = heardTranscriptText(mergeTurns(heardTurns(await d.transcripts.list(id)), chatTurns(await allChat(id))), new Date(view.answeredAt ?? view.startedAt))
+    if (said.trim() === '') throw new CallsError('conflict', 'No transcript for this call')
+    const recap = (await d.brain.recap({ userId, callTitle: rec.call.title, people: peopleInCall(view), heard: said, whole: true })).trim()
+    if (recap === '') throw new Error(`calls: the model gave an empty call recap (${id})`)
+    await d.brainAnswers.saveCallRecap(id, userId, recap, now())
+    return recap
+  }
+
+  /** Who reads a call's shared recap: every company member; a DM call's, only its participants. */
+  async function recapReadable(userId: string, id: string): Promise<CallRecord> {
+    const rec = await d.store.get(id)
+    if (!rec) throw new CallsError('not_found', 'call not found')
+    if (rec.call.contextKind === 'dm' && !(rec.participants.some((p) => p.userId === userId) && (await eligible(userId, rec)))) {
+      throw new CallsError('not_found', 'call not found')
+    }
+    return rec
+  }
+
   async function allChat(callId: string): Promise<ChatMessage[]> {
     const out: ChatMessage[] = []
     for (;;) {
@@ -626,7 +650,9 @@ export function createCallsService(d: CallsDeps) {
   /** Stores an elapsed ring (or meeting) window, then the call as the person may see it. */
   async function visible(userId: string, id: string): Promise<CallRecord> {
     const rec = await d.store.get(id)
-    if (!rec || !(await eligible(userId, rec))) throw new CallsError('not_found', 'call not found')
+    if (!rec || !(await eligible(userId, rec) || (!isLive(rec.call.state) && joinedIt(rec, userId) && (await d.directory.role(userId))))) {
+      throw new CallsError('not_found', 'call not found')
+    }
     return isLive(rec.call.state) && current(rec) !== rec ? mutate(id, (r) => current(r)) : rec
   }
 
@@ -914,7 +940,9 @@ export function createCallsService(d: CallsDeps) {
       const people = await peopleById()
       if (actor.kind === 'agent') return (await d.store.listStartedBy(actor.id, n)).map((r) => dto(r, people))
       const out: CallDto[] = []
-      for (const r of await d.store.listForUser(actor.userId, n)) if (await eligible(actor.userId, r)) out.push(dto(r, people))
+      // History is the calls I was in: one I joined stays mine even when the conversation's access
+      // changed since (round 12-10 — calls with outside people dropped out of the list).
+      for (const r of await d.store.listForUser(actor.userId, n)) if ((await d.directory.role(actor.userId)) && (joinedIt(r, actor.userId) || (await eligible(actor.userId, r)))) out.push(dto(r, people))
       return out
     },
 
@@ -1368,61 +1396,56 @@ export function createCallsService(d: CallsDeps) {
     },
 
     /**
-     * After the call: a recap of what the Brain heard — generated now, on this
-     * request, for someone who switched it on; shown to them, posted nowhere.
+     * After the call, for whoever switched the Company Brain on: the call's shared recap
+     * (round 12-10 — one recap per call for the whole company, written from its whole
+     * transcript; see transcriptSummary). Kept as its own tool so the Brain's switcher keeps their button.
      */
     async brainRecap(userId: string, id: string): Promise<{ recap: string }> {
       await brainMember(userId)
       const rec = await visible(userId, id)
       if (isLive(rec.call.state)) throw new CallsError('conflict', 'the recap is there once the call is over')
       if (!brainTurnedOnBy(rec).includes(userId)) throw new CallsError('forbidden', 'the recap is offered to whoever switched the Company Brain on')
-      const view = dto(rec, await peopleById())
-      const heard = await heardText(rec, view)
-      if (heard === '') throw new CallsError('conflict', 'the Company Brain heard nothing in this call')
-      const recap = (await d.brain.recap({ userId, callTitle: rec.call.title, people: peopleInCall(view), heard })).trim()
-      if (recap === '') throw new Error(`calls: the Company Brain gave an empty recap (${id})`)
-      await d.brainAnswers.saveRecap(id, userId, recap, now())
-      return { recap }
+      return { recap: await writeCallRecap(userId, rec) }
     },
 
     /**
-     * The summary of an ended call's whole transcript (wish 8dc2591e): for a
-     * member who was in the call (the transcript's own read rule) and did not
-     * switch the Brain on (they get the Brain recap). Written on this request,
-     * kept for them (the same per-person slot as the recap), posted nowhere.
+     * The call's shared recap (round 12-10, owner: "a visible artifact for all team members"):
+     * written now from the ended call's whole transcript and chat by a member who was in it,
+     * kept as the ONE recap of the call (a newer one replaces it) — every company member reads
+     * it (calls.recap_get); a DM call's stays with its participants.
      */
     async transcriptSummary(userId: string, id: string): Promise<{ summary: string }> {
       await brainMember(userId)
       const rec = await visible(userId, id)
       const p = rec.participants.find((x) => x.userId === userId)
-      if (!p || p.joinedAt === null) throw new CallsError('forbidden', 'only people who were in the call can read its transcript')
+      if (!p || p.joinedAt === null) throw new CallsError('forbidden', 'only people who were in the call can write its recap')
       if (isLive(rec.call.state)) throw new CallsError('conflict', 'the summary is there once the call is over')
-      if (brainTurnedOnBy(rec).includes(userId)) throw new CallsError('conflict', 'you switched the Company Brain on in this call: make its recap (calls.brain_recap)')
-      const view = dto(rec, await peopleById())
-      const said = heardTranscriptText(mergeTurns(heardTurns(await d.transcripts.list(id)), chatTurns(await allChat(id))), new Date(view.answeredAt ?? view.startedAt))
-      if (said.trim() === '') throw new CallsError('conflict', 'No transcript for this call')
-      const summary = (await d.brain.recap({ userId, callTitle: rec.call.title, people: peopleInCall(view), heard: said, whole: true })).trim()
-      if (summary === '') throw new Error(`calls: the model gave an empty call summary (${id})`)
-      await d.brainAnswers.saveRecap(id, userId, summary, now())
-      return { summary }
+      return { summary: await writeCallRecap(userId, rec) }
     },
 
     /**
-     * My /calls rows' summary (wish 397dfda6): per call I may recap (over, and I
-     * switched the Company Brain on in it) the recap I already made, or null —
-     * then the row offers "Make summary". Calls I may not recap are absent.
+     * Read a call's shared recap (calls.recap_get): any company member; a DM call's only
+     * for its participants. `recap` null: none written yet.
+     */
+    async callRecap(userId: string, id: string): Promise<{ callId: string; title: string; recap: string | null }> {
+      await brainMember(userId)
+      const rec = await recapReadable(userId, id)
+      const kept = await d.brainAnswers.callRecaps([id])
+      return { callId: id, title: rec.call.title, recap: kept.get(id) ?? null }
+    },
+
+    /**
+     * My /calls rows' recap: per ended call its shared recap, or null where it has a
+     * transcript (or chat) and I was in it — then the row offers "Make summary". Others are absent.
      */
     async recapsForList(userId: string, calls: CallDto[]): Promise<Record<string, string | null>> {
-      // The Brain recap for whoever switched it on; for everyone else who was in it, the summary of
-      // its transcript (wish 8dc2591e) — offered only where there is one.
       const ended = calls.filter((c) => !isLive(c.state))
-      const joined = ended.filter((c) => !c.brain.turnedOnBy.includes(userId) && c.participants.some((p) => p.userId === userId && p.joinedAt !== null))
-      const ids = joined.map((c) => c.id)
-      const [said, written] = await Promise.all([d.transcripts.countByCall(ids), d.chat.countByCall(ids)])
+      const ids = ended.map((c) => c.id)
+      const [said, written, kept] = await Promise.all([d.transcripts.countByCall(ids), d.chat.countByCall(ids), d.brainAnswers.callRecaps(ids)])
+      const wasIn = (c: CallDto) => c.participants.some((p) => p.userId === userId && p.joinedAt !== null)
       const offered = ended
-        .filter((c) => c.brain.turnedOnBy.includes(userId) || (said.get(c.id) ?? 0) + (written.get(c.id) ?? 0) > 0)
+        .filter((c) => kept.has(c.id) || (wasIn(c) && (said.get(c.id) ?? 0) + (written.get(c.id) ?? 0) > 0))
         .map((c) => c.id)
-      const kept = await d.brainAnswers.recapsFor(userId, offered)
       return Object.fromEntries(offered.map((id) => [id, kept.get(id) ?? null]))
     },
 

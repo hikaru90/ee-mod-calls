@@ -326,7 +326,7 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       name: 'calls.brain_recap',
       module: CALLS_MODULE_ID,
       summary:
-        'After a call: a recap (the call’s summary) of what the Company Brain heard, for whoever switched it on — written now, kept for you (calls.list summaries), posted nowhere. ' +
+        'After a call, for whoever switched the Company Brain on: writes the call’s recap (what happened, takeaways, to-dos) from its whole transcript — the one shared recap of the call that every company member reads (calls.recap_get; a DM call’s: its participants only). ' +
         'To import it into the brain: first list what you would save — notes (memory.capture_thought), tasks (memory.create_task, or tasks.assign for a colleague) and their project (memory.create_project for a new one) — and save only after the person says OK.',
       auditClass: 'read',
       inputSchema: callInput,
@@ -338,12 +338,23 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       name: 'calls.transcript_summary',
       module: CALLS_MODULE_ID,
       summary:
-        'After a call you were in that has a transcript: a summary of its whole transcript (everything said, and its chat) — for people of the company who were in it and did not switch the Company Brain on (they use calls.brain_recap). Written now, kept for you (calls.list summaries), posted nowhere.',
+        'After a call you were in that has a transcript: writes (or rewrites) the call’s recap from its whole transcript and chat — what happened, takeaways, to-dos. One shared recap per call, read by every company member (calls.recap_get, calls.list summaries); a DM call’s stays with its participants.',
       auditClass: 'read',
       inputSchema: callInput,
       permission: { roles: ['admin', 'member', 'agent'] },
       handler: async (ctx, input) =>
         (await service()).transcriptSummary(personOf(ctx), callInput.parse(input).call_id),
+    },
+    {
+      name: 'calls.recap_get',
+      module: CALLS_MODULE_ID,
+      summary:
+        'Read a call’s shared recap (what happened, takeaways, to-dos): every company member may read it; a DM call’s only its participants. `recap` null: none written yet (calls.transcript_summary writes it).',
+      auditClass: 'read',
+      inputSchema: callInput,
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx, input) =>
+        (await service()).callRecap(personOf(ctx), callInput.parse(input).call_id),
     },
     {
       name: 'calls.chat_post',

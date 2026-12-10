@@ -130,12 +130,13 @@
         <ErrorNotice error={deleteError.error} agent={deleteError.agent} attempted="Deleting a call transcript" />
       {/if}
     {/if}
-    {#if !recapOffered && data.summary !== undefined}
-      <CallRowSummary callId={data.call.id} recap={data.summary} kind="transcript" client={brainApi} />
+    <!-- The call's one shared recap (round 12-10): shown once written, whoever wrote it. -->
+    {#if data.summary !== undefined && (!recapOffered || data.summary !== null)}
+      <CallRowSummary callId={data.call.id} recap={data.summary} kind={recapOffered ? 'brain' : 'transcript'} client={brainApi} />
     {:else if !live && !recapOffered && turns.length === 0}
       <p class="text-xs text-muted-foreground" data-testid="calls-summary-none">{m.calls_list_no_transcript()}</p>
     {/if}
-    {#if recapOffered}
+    {#if recapOffered && (data.summary === undefined || data.summary === null)}
       <BrainRecap
         callId={data.call.id}
         client={brainApi}

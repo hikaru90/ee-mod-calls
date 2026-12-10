@@ -133,10 +133,10 @@ export type BrainAnswerStore = {
   get(id: string): Promise<BrainAnswer | null>
   /** One person's answers in one call, oldest first. */
   listMine(callId: string, userId: string): Promise<BrainAnswer[]>
-  /** Keeps the recap the Brain wrote for this person (a newer one replaces it). */
-  saveRecap(callId: string, userId: string, recap: string, at: Date): Promise<void>
-  /** This person's kept recaps per call; calls without one are absent. */
-  recapsFor(userId: string, callIds: string[]): Promise<Map<string, string>>
+  /** Keeps the call's one shared recap (round 12-10; a newer one replaces it). */
+  saveCallRecap(callId: string, writtenBy: string, recap: string, at: Date): Promise<void>
+  /** The calls' shared recaps; calls without one are absent. */
+  callRecaps(callIds: string[]): Promise<Map<string, string>>
 }
 
 /** The store for specs (in memory). Sharing is the call record's (brainShared); the service reads it from there. */
@@ -157,17 +157,18 @@ export class MemoryBrainAnswerStore implements BrainAnswerStore {
     return structuredClone(this.answers.filter((a) => a.callId === callId && a.askedBy === userId))
   }
 
-  readonly recaps = new Map<string, string>()
+  /** callId → the shared recap and who wrote it. */
+  readonly recaps = new Map<string, { recap: string; writtenBy: string }>()
 
-  async saveRecap(callId: string, userId: string, recap: string): Promise<void> {
-    this.recaps.set(`${callId}|${userId}`, recap)
+  async saveCallRecap(callId: string, writtenBy: string, recap: string): Promise<void> {
+    this.recaps.set(callId, { recap, writtenBy })
   }
 
-  async recapsFor(userId: string, callIds: string[]): Promise<Map<string, string>> {
+  async callRecaps(callIds: string[]): Promise<Map<string, string>> {
     const out = new Map<string, string>()
     for (const id of callIds) {
-      const r = this.recaps.get(`${id}|${userId}`)
-      if (r !== undefined) out.set(id, r)
+      const r = this.recaps.get(id)
+      if (r !== undefined) out.set(id, r.recap)
     }
     return out
   }
@@ -260,8 +261,12 @@ export const BRAIN_RECAP_SYSTEM_PROMPT = [
 
 /** The summary of a call's whole transcript (wish 8dc2591e): the same rules as the recap, without "what you heard". */
 export const TRANSCRIPT_SUMMARY_SYSTEM_PROMPT = [
-  'A call is over, and one of the people in it asked for a summary of its transcript.',
-  ...BRAIN_RECAP_SYSTEM_PROMPT.split('\n').slice(1),
+  'A call is over. Write its recap from the transcript: the one record of the call that everyone in the company reads.',
+  'Use short bullet points under the headings "What happened", "Takeaways" and "To-dos" (leave a heading out when the transcript has nothing for it). Under "To-dos" name who agreed to do what, only where the transcript says so.',
+  'Keep it short: at most about 15 bullet points in all, however long the call was.',
+  'Never guess: do not invent names, dates, numbers, owners or decisions the transcript does not clearly contain. If something is unclear, write that it is unclear.',
+  'Attribute statements only to the speaker the transcript names. The transcript is speech-to-text and can contain misheard words.',
+  'Write what was said and done, never an evaluation of a person. Add no suggestions, opinions, next-step ideas or questions of your own.',
 ].join('\n')
 
 /**

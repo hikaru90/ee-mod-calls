@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BRAIN_CALL_SYSTEM_PROMPT, BRAIN_RECAP_SYSTEM_PROMPT } from './brain'
-import { createLiveBrain, type LiveBrainDeps } from './brain-live'
+import { EmptyReplyError } from '$lib/server/llm/empty-reply'
+import { createLiveBrain, replyText, type LiveBrainDeps } from './brain-live'
 
 /**
  * The live Company Brain: the assistant's answer path, run as the asker —
@@ -86,9 +87,33 @@ describe('createLiveBrain', () => {
     })
   })
 
-  it('fails loud on a reply without text', async () => {
+  it('fails loud on a reply without text, with its cause (EmptyReplyError no_text)', async () => {
     const { deps } = fakes()
     deps.complete = async () => ({ choices: [] })
-    await expect(createLiveBrain(deps).answer(ask)).rejects.toThrow(/no answer/)
+    await expect(createLiveBrain(deps).answer(ask)).rejects.toMatchObject({ name: 'EmptyReplyError', emptyCause: 'no_text' })
+  })
+})
+
+describe('replyText: the stop reason decides (round 12-10, "the model gave no recap")', () => {
+  it('a reply cut at the length limit is never a recap — empty or with partial text', () => {
+    expect(() => replyText({ choices: [{ finish_reason: 'length', message: { content: null } }] })).toThrow(EmptyReplyError)
+    try {
+      replyText({ choices: [{ finish_reason: 'length', message: { content: 'What happened: the ca' } }] })
+      expect.unreachable()
+    } catch (err) {
+      expect(err).toMatchObject({ emptyCause: 'output_limit' })
+    }
+  })
+
+  it('a filtered reply and an empty one say so', () => {
+    expect(() => replyText({ choices: [{ finish_reason: 'content_filter', message: { content: '' } }] })).toThrow(/content_filter/)
+    expect(() => replyText({ choices: [{ finish_reason: 'stop', message: { content: '  ' } }] })).toThrow(/no_text/)
+  })
+
+  it('reads text content parts as well as a string', () => {
+    expect(replyText({ choices: [{ finish_reason: 'stop', message: { content: ' Hi. ' } }] })).toBe('Hi.')
+    expect(
+      replyText({ choices: [{ finish_reason: 'stop', message: { content: [{ type: 'reasoning', text: 'x' }, { type: 'text', text: 'What happened' }] } }] }),
+    ).toBe('What happened')
   })
 })

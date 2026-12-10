@@ -268,16 +268,24 @@ describe('the summary of a call’s whole transcript (wish 8dc2591e)', () => {
     expect(f.brain.recaps[0]!.heard).toContain('Ben Example: Wir machen das Angebot fertig.')
   })
 
-  it('is kept per person and listed for the /calls row', async () => {
+  it('is the call’s one shared recap (round 12-10): listed for everyone in it, read with calls.recap_get', async () => {
     const { f, id } = await liveDm()
     await say(f, 'ben', id, 'Wir machen das Angebot fertig.')
     await f.service.end(f.user('ann'), id)
     const forAnn = [await f.service.get('ann', id)]
     expect(await f.service.recapsForList('ann', forAnn)).toEqual({ [id]: null })
+    expect(await f.service.callRecap('ben', id)).toMatchObject({ callId: id, recap: null })
     f.brain.next('Ann’s summary.')
     await f.service.transcriptSummary('ann', id)
     expect(await f.service.recapsForList('ann', forAnn)).toEqual({ [id]: 'Ann’s summary.' })
-    expect(await f.service.recapsForList('ben', [await f.service.get('ben', id)])).toEqual({ [id]: null })
+    expect(await f.service.recapsForList('ben', [await f.service.get('ben', id)])).toEqual({ [id]: 'Ann’s summary.' })
+    expect(await f.service.callRecap('ben', id)).toMatchObject({ callId: id, recap: 'Ann’s summary.' })
+    // A DM call's recap stays with its people.
+    expect(await rejection(f.service.callRecap('cat', id))).toBe('not_found')
+    // Rewritten: the newer one replaces it, for everyone.
+    f.brain.next('Ben’s summary.')
+    await f.service.transcriptSummary('ben', id)
+    expect(await f.service.recapsForList('ann', forAnn)).toEqual({ [id]: 'Ben’s summary.' })
   })
 
   it('not while the call goes on, not without a transcript, not for someone who was not in the call', async () => {
@@ -293,12 +301,15 @@ describe('the summary of a call’s whole transcript (wish 8dc2591e)', () => {
     expect(f.brain.recaps).toEqual([])
   })
 
-  it('whoever switched the Brain on keeps the Brain recap, not a transcript summary', async () => {
+  it('whoever switched the Brain on writes the same shared recap, from the whole transcript', async () => {
     const { f, id } = await liveDm()
     await f.service.setBrain('ann', id, true)
     await say(f, 'ben', id, 'Hallo.')
     await f.service.end(f.user('ann'), id)
-    expect(await rejection(f.service.transcriptSummary('ann', id))).toBe('conflict')
+    f.brain.next('What happened: hello.')
+    expect(await f.service.brainRecap('ann', id)).toEqual({ recap: 'What happened: hello.' })
+    expect(f.brain.recaps[0]).toMatchObject({ whole: true })
+    expect(await f.service.callRecap('ben', id)).toMatchObject({ recap: 'What happened: hello.' })
   })
 })
 
