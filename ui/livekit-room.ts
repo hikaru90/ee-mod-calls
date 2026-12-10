@@ -3,12 +3,19 @@ import {
   MediaDeviceFailure,
   Room,
   RoomEvent,
+  ScreenSharePresets,
   Track,
   type Participant,
   type RemoteTrack,
 } from 'livekit-client'
 import type { CallParticipant, Device, EndReason, MediaFailure } from '$lib/calls/call-state'
-import { audioCaptureOf, videoCaptureOf, type MediaSettings } from '$lib/calls/media-settings'
+import {
+  audioCaptureOf,
+  videoCaptureOf,
+  videoEncodingOf,
+  type MediaSettings,
+  type VideoQuality,
+} from '$lib/calls/media-settings'
 import { micLevelFromSamples } from '$lib/voice/voice-message'
 import { GUEST_ATTRIBUTE, GUEST_ROLE } from '../../../modules/calls/guest-attribute'
 import { MediaError, type CallRoom, type RoomSignal } from './room'
@@ -60,7 +67,20 @@ export function mediaFailureOf(err: unknown): MediaFailure {
 export function createLiveKitRoom(): CallRoom {
   // Not on beforeunload: the call tab asks "leave this page?" there, and staying
   // must keep the call. Leaving for real is ActiveCall's pagehide (disconnect + hang-up).
-  const room = new Room({ adaptiveStream: true, dynacast: true, disconnectOnPageLeave: false })
+  // VP9 is crisper per bit; backupCodec also publishes VP8 for subscribers that cannot decode VP9.
+  // Screen share always gets 1080p30 at 5 Mbps; the camera's encoding follows the quality (applyMedia).
+  const room = new Room({
+    adaptiveStream: true,
+    dynacast: true,
+    disconnectOnPageLeave: false,
+    publishDefaults: {
+      videoCodec: 'vp9',
+      backupCodec: true,
+      screenShareEncoding: ScreenSharePresets.h1080fps30.encoding,
+    },
+  })
+  // The quality the published camera was encoded with (encoding is fixed at publish time).
+  let appliedQuality: VideoQuality | null = null
   const listeners = new Set<(s: RoomSignal) => void>()
   const emit = (s: RoomSignal) => {
     for (const fn of [...listeners]) fn(s)
@@ -158,21 +178,40 @@ export function createLiveKitRoom(): CallRoom {
     },
     async applyMedia(settings: MediaSettings) {
       const video = videoCaptureOf(settings.videoQuality)
+      const encoding = videoEncodingOf(settings.videoQuality)
       const audioOpts = audioCaptureOf(settings.noiseCancellation)
-      // What the next camera / microphone starts with (the room reads these when a track is created) ...
-      // Auto has no resolution: the key is left out, never set to undefined (livekit-client
-      // reads Object.keys of whatever resolution it finds and throws on undefined).
-      const videoDefaults = { ...room.options.videoCaptureDefaults }
-      if (video.resolution) videoDefaults.resolution = video.resolution
-      else delete videoDefaults.resolution
-      room.options.videoCaptureDefaults = videoDefaults
+      // What the next camera / microphone starts and publishes with (read when a track is created
+      // and published). A key with no value is left out, never set to undefined (livekit-client
+      // reads Object.keys of what it finds and throws on undefined).
+      room.options.videoCaptureDefaults = {
+        ...room.options.videoCaptureDefaults,
+        resolution: video.resolution,
+      }
+      const publishDefaults = { ...room.options.publishDefaults }
+      if (encoding) publishDefaults.videoEncoding = encoding
+      else delete publishDefaults.videoEncoding
+      room.options.publishDefaults = publishDefaults
       room.options.audioCaptureDefaults = { ...room.options.audioCaptureDefaults, ...audioOpts }
-      // ... and the ones already on restart with them.
+      const qualityChanged = appliedQuality !== null && appliedQuality !== settings.videoQuality
+      // ... and the ones already on take them: the camera's encoding is fixed at publish time, so a
+      // new quality republishes it (a muted camera is only unpublished: the next turn-on publishes fresh).
       const lp = room.localParticipant
-      const cam = lp.getTrackPublication(Track.Source.Camera)?.videoTrack
+      const camPub = lp.getTrackPublication(Track.Source.Camera)
       const mic = lp.getTrackPublication(Track.Source.Microphone)?.audioTrack
-      if (cam) await cam.restartTrack(video.resolution ? { resolution: video.resolution } : {})
+      if (camPub?.videoTrack && qualityChanged) {
+        const wasOn = !camPub.isMuted
+        try {
+          await lp.unpublishTrack(camPub.videoTrack)
+          if (wasOn) await lp.setCameraEnabled(true)
+        } catch (err) {
+          throw new MediaError(mediaFailureOf(err), err instanceof Error ? err.message : String(err))
+        }
+        if (wasOn && !lp.getTrackPublication(Track.Source.Camera)?.track)
+          throw new MediaError('other', 'camera did not restart at the new quality')
+      }
       if (mic) await mic.restartTrack(audioOpts)
+      // Only after the camera took it: a failed republish is retried on the next apply.
+      appliedQuality = settings.videoQuality
     },
     async switchDevice(kind, deviceId) {
       if (!(await room.switchActiveDevice(kind, deviceId)))
