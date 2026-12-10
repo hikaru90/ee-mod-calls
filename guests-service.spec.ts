@@ -286,10 +286,20 @@ describe('a call set up here lands in the calendar (wish 1f63200c)', () => {
           endsAt: new Date(startsAt.getTime() + min(30)),
           timeZone: 'Europe/Berlin',
           memberIds: ['ben'],
+          notes: null,
         },
       },
     ])
     expect(out.calendar).toEqual({ state: 'placed' })
+  })
+
+  it('notes (round 12-10) go on the call’s calendar event; too long is refused', async () => {
+    const f = fixture()
+    await f.service.schedule(f.user('ann'), { guests: ['kunde@example.org'], title: 'Kick-off', notes: '  Bring the numbers ', timeZone: 'UTC' })
+    expect(f.calendar.placed[0]!.event.notes).toBe('Bring the numbers')
+    await expect(
+      f.service.schedule(f.user('ann'), { guests: ['kunde@example.org'], notes: 'x'.repeat(5001), timeZone: 'UTC' }),
+    ).rejects.toMatchObject({ code: 'invalid' })
   })
 
   it('Call now too: the instant call is in the host’s calendar from now', async () => {

@@ -106,6 +106,8 @@ import { MAX_CHUNK_BYTES, MAX_CHUNK_MS, MAX_SEGMENT_TEXT, mergeTurns, type Trans
 
 export const MAX_MEETING_INVITEES = 50
 export const MAX_TITLE = 200
+/** A meeting's notes (kept on its calendar event, whose own limit this is). */
+export const MAX_NOTES = 5000
 export const LIST_LIMIT = 50
 
 export type Actor = { kind: 'user'; userId: string } | { kind: 'agent'; id: string }
@@ -212,6 +214,8 @@ export type CallCalendarEvent = {
   timeZone: string
   /** The colleagues invited: guests of the event, so it is in their calendars too. */
   memberIds: string[]
+  /** What the host wrote for the meeting: the event's notes. */
+  notes: string | null
 }
 
 /** Calendar as Calls reaches it: 'off' when Calendar is not running on this server; a refusal throws. */
@@ -232,6 +236,8 @@ export type ScheduleInput = {
   /** Guests' email addresses (people outside the company). */
   guests?: unknown
   title?: string | null
+  /** Notes for the meeting (round 12-10): they go on its calendar event. */
+  notes?: string | null
   /** null / absent: now. */
   startsAt?: Date | null
   /** Default DEFAULT_DURATION_MINUTES. */
@@ -940,6 +946,8 @@ export function createCallsService(d: CallsDeps) {
       }
       const typed = (input.title ?? '').trim()
       if (typed.length > MAX_TITLE) throw new CallsError('invalid', `a meeting title is at most ${MAX_TITLE} characters`)
+      const notes = (input.notes ?? '').trim()
+      if (notes.length > MAX_NOTES) throw new CallsError('invalid', `meeting notes are at most ${MAX_NOTES} characters`)
       const names = [...invitees.map((u) => displayName(people.get(u))!), ...emails]
       const title = typed || (alone ? 'Call' : `Meeting with ${names.join(', ')}`.slice(0, MAX_TITLE))
       const id = newId()
@@ -971,6 +979,7 @@ export function createCallsService(d: CallsDeps) {
             endsAt: window.end,
             timeZone,
             memberIds: invitees,
+            notes: notes || null,
           })
       return { call: dto(rec, people), ...sent, ...(calendar ? { calendar } : {}) }
     },

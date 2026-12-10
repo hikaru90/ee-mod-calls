@@ -1,13 +1,13 @@
 <script lang="ts">
   import Check from '@lucide/svelte/icons/check'
   import Copy from '@lucide/svelte/icons/copy'
-  import X from '@lucide/svelte/icons/x'
   import { shownProblemOf, type ScheduleCall, type ScheduleResult } from '$lib/calls/client'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
-  import UserAvatar from '$lib/components/user-avatar.svelte'
+  import EventFormSections from '$lib/components/event-form/event-form-sections.svelte'
+  import { isEmail, type EmailGuest } from '$lib/components/event-form/guest-picker.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
   import { m } from '$lib/paraglide/messages.js'
 
@@ -18,6 +18,10 @@
    * 15 minutes after the end. Colleagues can be added too. Another
    * provider's link (Zoom, Teams, Google Meet …) is the second way: a
    * labelled field below, sent in the invitation instead of our link.
+   *
+   * Round 12-10: the form is the shared event form (who, title, when, where,
+   * notes) the calendar's New event uses too; the notes go on the call's
+   * calendar event.
    *
    * After scheduling, every guest's link is shown once to copy, with whether
    * the invitation was emailed (or why not).
@@ -41,14 +45,11 @@
   } = $props()
 
   const DURATIONS = [15, 30, 45, 60, 90, 120]
-  // A syntax check to flag typos at once; the server validates every address again.
-  const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/
 
-  let guestList = $state<string[]>([])
-  let guestDraft = $state('')
+  let guestList = $state<EmailGuest[]>([])
   let invitees = $state<string[]>([])
-  let filter = $state('')
   let title = $state('')
+  let notes = $state('')
   let when = $state<'now' | 'later'>('now')
   let startsAt = $state('')
   let duration = $state(60)
@@ -57,49 +58,20 @@
   let busy = $state(false)
   let done = $state<ScheduleResult | null>(null)
   let copied = $state<string | null>(null)
-
-  const candidates = $derived(
-    people.filter((p) =>
-      `${p.name} ${p.email}`.toLowerCase().includes(filter.trim().toLowerCase()),
-    ),
-  )
-  const isValid = (e: string) => EMAIL.test(e)
-
-  /** Move what was typed into the list: addresses separated by commas, semicolons or spaces. */
-  function takeDraft() {
-    const parts = guestDraft
-      .split(/[\s,;]+/)
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean)
-    if (parts.length === 0) return
-    guestList = [...guestList, ...parts.filter((p) => !guestList.includes(p))]
-    guestDraft = ''
-  }
-
-  function onGuestKey(e: KeyboardEvent) {
-    if (e.key === 'Enter' || e.key === ',' || e.key === ';') {
-      e.preventDefault()
-      takeDraft()
-    } else if (e.key === 'Backspace' && guestDraft === '' && guestList.length > 0) {
-      guestList = guestList.slice(0, -1)
-    }
-  }
-
-  const removeGuest = (g: string) => (guestList = guestList.filter((x) => x !== g))
-  const toggle = (id: string) =>
-    (invitees = invitees.includes(id) ? invitees.filter((x) => x !== id) : [...invitees, id])
+  let sections = $state<ReturnType<typeof EventFormSections> | null>(null)
 
   async function submit(e: SubmitEvent) {
     e.preventDefault()
     if (busy) return
-    takeDraft()
+    sections?.commitGuests()
     error = null
-    const bad = guestList.filter((g) => !isValid(g))
+    const guests = guestList.map((g) => g.email)
+    const bad = guests.filter((g) => !isEmail(g))
     if (bad.length > 0) {
       error = { error: m.calls_form_not_an_email({ addresses: bad.join(', ') }), agent: null }
       return
     }
-    if (guestList.length === 0 && invitees.length === 0) {
+    if (guests.length === 0 && invitees.length === 0) {
       error = { error: m.calls_form_add_someone(), agent: null }
       return
     }
@@ -123,9 +95,10 @@
     busy = true
     try {
       done = await onschedule({
-        guests: guestList,
+        guests,
         userIds: invitees,
         title: title.trim() || null,
+        notes: notes.trim() || null,
         startsAt: start,
         durationMinutes: duration,
         externalUrl: link || null,
@@ -249,135 +222,67 @@
   </div>
 {:else}
   <form onsubmit={submit} class="flex flex-col gap-4" data-testid="new-call-form" novalidate>
-    <div class="flex flex-col gap-1.5">
-      <Label for="new-call-guests">{m.calls_form_guests_label()}</Label>
-      <div
-        class="flex flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1.5 focus-within:ring-2 focus-within:ring-ring"
-      >
-        {#each guestList as g (g)}
-          <span
-            class={[
-              'inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs',
-              isValid(g) ? 'bg-foreground/[0.06]' : 'bg-destructive/10 text-destructive',
-            ]}
-            data-testid="new-call-guest"
-            data-email={g}
-            data-valid={isValid(g) ? 'true' : 'false'}
-          >
-            <span class="truncate">{g}</span>
-            <button
-              type="button"
-              class="opacity-60 hover:opacity-100"
-              aria-label={m.calls_form_remove({ email: g })}
-              onclick={() => removeGuest(g)}><X class="size-3" /></button
+    <EventFormSections
+      bind:this={sections}
+      idPrefix="new-call"
+      {people}
+      bind:emails={guestList}
+      bind:memberIds={invitees}
+      guestHint={m.calls_form_guests_hint()}
+      bind:title
+      titleLabel={m.calls_form_title_label()}
+      titlePlaceholder={m.calls_form_title_placeholder()}
+      titleMax={200}
+      bind:notes
+      notesMax={5000}
+    >
+      {#snippet whenSection()}
+        <fieldset class="flex flex-col gap-2">
+          <legend class="mb-1.5 text-sm font-medium">{m.calls_form_when()}</legend>
+          <div class="flex flex-wrap items-center gap-4 text-sm">
+            <label class="flex items-center gap-1.5"
+              ><input type="radio" name="new-call-when" value="now" bind:group={when} /> {m.calls_form_now()}</label
             >
-          </span>
-        {/each}
-        <input
-          id="new-call-guests"
-          type="text"
-          inputmode="email"
-          autocomplete="off"
-          class="min-w-40 flex-1 bg-transparent py-0.5 text-sm outline-none placeholder:text-muted-foreground"
-          placeholder={guestList.length === 0 ? 'name@customer.com, …' : ''}
-          bind:value={guestDraft}
-          onkeydown={onGuestKey}
-        />
-      </div>
-      <p class="text-xs text-muted-foreground">
-        {m.calls_form_guests_hint()}
-      </p>
-    </div>
-
-    {#if people.length > 0}
-      <div class="flex flex-col gap-1.5">
-        <Label for="new-call-people-filter">{m.calls_form_colleagues_label()}</Label>
-        <Input
-          dictation={false}
-          id="new-call-people-filter"
-          bind:value={filter}
-          placeholder={m.calls_form_search_people()}
-        />
-        <div
-          class="flex max-h-36 flex-col gap-0.5 overflow-y-auto rounded-md border border-border p-1.5"
-          data-testid="new-call-people"
-        >
-          {#if candidates.length === 0}<p class="p-1 text-xs text-muted-foreground">
-              {m.calls_form_no_one_found()}
-            </p>{/if}
-          {#each candidates as p (p.id)}
-            <label
-              class="flex items-center gap-2.5 rounded-md px-1.5 py-1 text-sm hover:bg-foreground/[0.04]"
+            <label class="flex items-center gap-1.5"
+              ><input type="radio" name="new-call-when" value="later" bind:group={when} /> {m.calls_form_later()}</label
             >
-              <input
-                type="checkbox"
-                checked={invitees.includes(p.id)}
-                onchange={() => toggle(p.id)}
-                aria-label={p.name}
-                data-testid="new-call-person"
-                data-email={p.email}
-              />
-              <UserAvatar name={p.name} image={p.image} size="sm" />
-              <span class="min-w-0 flex-1 truncate">{p.name}</span>
-            </label>
-          {/each}
-        </div>
-      </div>
-    {/if}
-
-    <div class="flex flex-col gap-1.5">
-      <Label for="new-call-title">{m.calls_form_title_label()}</Label>
-      <Input
-        id="new-call-title"
-        bind:value={title}
-        placeholder={m.calls_form_title_placeholder()}
-        maxlength={200}
-      />
-    </div>
-
-    <fieldset class="flex flex-col gap-2">
-      <legend class="mb-1.5 text-sm font-medium">{m.calls_form_when()}</legend>
-      <div class="flex flex-wrap items-center gap-4 text-sm">
-        <label class="flex items-center gap-1.5"
-          ><input type="radio" name="new-call-when" value="now" bind:group={when} /> {m.calls_form_now()}</label
-        >
-        <label class="flex items-center gap-1.5"
-          ><input type="radio" name="new-call-when" value="later" bind:group={when} /> {m.calls_form_later()}</label
-        >
-      </div>
-      <div class="flex flex-wrap gap-3">
-        {#if when === 'later'}
-          <div class="flex flex-col gap-1.5">
-            <Label for="new-call-start">{m.calls_form_starts()}</Label>
-            <Input id="new-call-start" type="datetime-local" bind:value={startsAt} class="w-auto" />
           </div>
-        {/if}
+          <div class="flex flex-wrap gap-3">
+            {#if when === 'later'}
+              <div class="flex flex-col gap-1.5">
+                <Label for="new-call-start">{m.calls_form_starts()}</Label>
+                <Input id="new-call-start" type="datetime-local" bind:value={startsAt} class="w-auto" />
+              </div>
+            {/if}
+            <div class="flex flex-col gap-1.5">
+              <Label for="new-call-duration">{m.calls_form_duration()}</Label>
+              <select
+                id="new-call-duration"
+                class="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                bind:value={duration}
+              >
+                {#each DURATIONS as mins (mins)}<option value={mins}
+                    >{mins < 60
+                      ? m.calls_form_minutes({ count: mins })
+                      : mins % 60 === 0
+                        ? m.calls_form_hours({ count: mins / 60 })
+                        : m.calls_form_hours_minutes({ hours: Math.floor(mins / 60), minutes: mins % 60 })}</option
+                  >{/each}
+              </select>
+            </div>
+          </div>
+        </fieldset>
+      {/snippet}
+      {#snippet whereSection()}
         <div class="flex flex-col gap-1.5">
-          <Label for="new-call-duration">{m.calls_form_duration()}</Label>
-          <select
-            id="new-call-duration"
-            class="h-9 rounded-md border border-input bg-background px-2 text-sm"
-            bind:value={duration}
-          >
-            {#each DURATIONS as mins (mins)}<option value={mins}
-                >{mins < 60
-                  ? m.calls_form_minutes({ count: mins })
-                  : mins % 60 === 0
-                    ? m.calls_form_hours({ count: mins / 60 })
-                    : m.calls_form_hours_minutes({ hours: Math.floor(mins / 60), minutes: mins % 60 })}</option
-              >{/each}
-          </select>
+          <Label for="new-call-external">{m.calls_form_external_label()}</Label>
+          <Input id="new-call-external" type="url" bind:value={externalUrl} placeholder="https://" />
+          <p class="text-xs text-muted-foreground">
+            {m.calls_form_external_hint()}
+          </p>
         </div>
-      </div>
-    </fieldset>
-
-    <div class="flex flex-col gap-1.5 border-t border-border pt-4">
-      <Label for="new-call-external">{m.calls_form_external_label()}</Label>
-      <Input id="new-call-external" type="url" bind:value={externalUrl} placeholder="https://" />
-      <p class="text-xs text-muted-foreground">
-        {m.calls_form_external_hint()}
-      </p>
-    </div>
+      {/snippet}
+    </EventFormSections>
 
     {#if error}<ErrorNotice
         testid="new-call-error"
