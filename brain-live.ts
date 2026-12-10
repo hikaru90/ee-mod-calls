@@ -1,4 +1,5 @@
 import type { AiTaskId } from '$lib/ai-usage/tasks'
+import { EmptyReplyError } from '$lib/server/llm/empty-reply'
 import { assertOutputScript } from '$lib/server/llm/output-language'
 import { brainAnswerMessages, brainRecapMessages, type CallBrain } from './brain'
 
@@ -35,11 +36,35 @@ export type LiveBrainDeps = {
   complete: (input: { userId: string; messages: ChatMessage[]; temperature: number; task: AiTaskId; contentOrigin: 'memory' }) => Promise<unknown>
 }
 
-function replyText(response: unknown, what: string): string {
+type Choice = { finish_reason?: unknown; message?: { content?: unknown } }
+
+/** The reply's text: a string, or OpenAI-style content parts (`{ type: 'text', text }`) joined. */
+function contentText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content
+    .map((part) => ((part as { type?: unknown })?.type === 'text' && typeof (part as { text?: unknown }).text === 'string' ? (part as { text: string }).text : ''))
+    .join('')
+}
+
+/**
+ * The model's text, judged by its structured stop reason (finish_reason), never by the text.
+ * Round 12-10 ("the Company Brain's model gave no recap"): a long call's transcript made a
+ * reasoning model spend the whole completion budget before writing, so the gateway handed back
+ * finish_reason "length" with no content (llm-client returns a reply that used our whole budget
+ * as is). A reply stopped on its length limit is incomplete even when it has some text — it is
+ * never stored as a recap. Every empty or cut reply is an EmptyReplyError with its cause, which
+ * the route turns into a plain sentence (emptyReplyReport).
+ */
+export function replyText(response: unknown): string {
   const choices = (response as { choices?: unknown } | null)?.choices
-  const content = Array.isArray(choices) ? (choices[0] as { message?: { content?: unknown } } | undefined)?.message?.content : undefined
-  if (typeof content !== 'string' || content.trim() === '') throw new Error(`calls: the Company Brain's model gave no ${what}`)
-  return content.trim()
+  const choice = (Array.isArray(choices) ? choices[0] : undefined) as Choice | undefined
+  const finish = choice?.finish_reason
+  if (finish === 'length') throw new EmptyReplyError('output_limit')
+  if (finish === 'content_filter') throw new EmptyReplyError('content_filter')
+  const text = contentText(choice?.message?.content).trim()
+  if (text === '') throw new EmptyReplyError('no_text')
+  return text
 }
 
 export function createLiveBrain(d: LiveBrainDeps): CallBrain {
@@ -55,7 +80,7 @@ export function createLiveBrain(d: LiveBrainDeps): CallBrain {
           task: 'calls.brain_answer',
           contentOrigin: 'memory',
         })
-        return replyText(response, 'answer')
+        return replyText(response)
       }),
     recap: (input) =>
       asUser(input.userId, async () => {
@@ -68,7 +93,7 @@ export function createLiveBrain(d: LiveBrainDeps): CallBrain {
           contentOrigin: 'memory',
         })
         // A letter in a script the language is not written in (and the call did not contain) is refused, never stored.
-        return assertOutputScript(replyText(response, 'recap'), {
+        return assertOutputScript(replyText(response), {
           language,
           what: input.whole ? 'call summary' : 'call recap',
           source: [input.callTitle, ...input.people, input.heard].join('\n'),

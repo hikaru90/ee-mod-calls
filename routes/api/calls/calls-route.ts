@@ -1,6 +1,7 @@
 import type { CallsService } from '../../../service'
 import { json } from '@sveltejs/kit'
 import { errorReport, refusalReport } from '$lib/server/errors/report'
+import { emptyReplyReport, findEmptyReplyError } from '$lib/server/llm/empty-reply'
 import { CallsError } from '../../../errors'
 import { callsErrorStatus } from '../../../http'
 
@@ -16,6 +17,9 @@ import { callsErrorStatus } from '../../../http'
 const sentence = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
 function failure(err: unknown, attempted: string, headers?: Record<string, string>): Response {
+  // The model wrote nothing usable (cut at its length limit, filtered, empty): say why, in a sentence.
+  const empty = findEmptyReplyError(err)
+  if (empty) return json(emptyReplyReport(empty, attempted), { status: 502, headers })
   const report = errorReport(err, { attempted, plain: sentence })
   if (err instanceof CallsError) {
     return json({ ...report, code: err.code }, { status: callsErrorStatus(err), headers })
