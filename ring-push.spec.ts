@@ -1,6 +1,6 @@
 import type { CallDto } from '$lib/calls/wire'
 import { describe, expect, it } from 'vitest'
-import { ringNotification, ringTag } from './ring-push'
+import { ringNotification, ringTag, waitingNotification } from './ring-push'
 
 const call = (over: Partial<CallDto>) => ({ id: 'c1', startedByName: 'Ann Example', contextKind: 'dm', title: 'Ann, Ben', ...over }) as CallDto
 
@@ -23,5 +23,21 @@ describe('the ringing-call notification (wish bfee466e)', () => {
     expect(de.actions[0].title).toBe('Beitreten')
     expect(ringNotification(call({ contextKind: 'meeting', title: 'Weekly' }), 'en').body).toBe('Weekly')
     expect(ringTag('c1')).toBe('call-c1')
+  })
+})
+
+describe('the "they are waiting for you" notification (wish round 12-10)', () => {
+  const p = (userId: string, name: string, inRoom: boolean) => ({ userId, name, inRoom }) as CallDto['participants'][number]
+  it('names who is in (guests too, not me), its own tag, Join opens the call', () => {
+    const c = call({ title: 'Weekly', contextKind: 'meeting', participants: [p('ann', 'Ann', true), p('guest:g1', 'Kim Kunde', true), p('ben', 'Ben', false)] })
+    expect(waitingNotification(c, 'ben', 'en')).toEqual({
+      title: 'Weekly · eigenEnterprise call',
+      body: 'Already in the call: Ann, Kim Kunde',
+      url: '/calls/c1',
+      tag: 'call-waiting-c1',
+      actions: [{ action: 'join', title: 'Join', url: '/calls/c1' }],
+    })
+    const many = call({ participants: [p('a', 'A', true), p('b', 'B', true), p('c', 'C', true), p('d', 'D', true)] })
+    expect(waitingNotification(many, 'x', 'de').body).toBe('Schon im Call: A, B (+2)')
   })
 })

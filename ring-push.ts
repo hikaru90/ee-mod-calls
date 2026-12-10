@@ -1,5 +1,6 @@
 import type { CallDto } from '$lib/calls/wire'
 import { callPath } from '$lib/calls/call-tab'
+import { inTheRoom } from '$lib/calls/waiting'
 
 /**
  * Wish bfee466e: a call ringing for someone, on their devices outside the app —
@@ -37,5 +38,25 @@ export function ringNotification(call: CallDto, locale: RingLocale) {
     tag: ringTag(call.id),
     actions: [{ action: 'join', title: t.join, url }],
     requireInteraction: true,
+  }
+}
+
+/** Wish round 12-10: one "they are waiting for you" notification per call (its own tag, never sticky). */
+export const waitingTag = (callId: string) => `call-waiting-${callId}`
+
+const WAITING = {
+  en: { title: (title: string) => `${title} · eigenEnterprise call`, body: (who: string) => `Already in the call: ${who}`, join: 'Join' },
+  de: { title: (title: string) => `${title} · eigenEnterprise-Anruf`, body: (who: string) => `Schon im Call: ${who}`, join: 'Beitreten' },
+} as const
+
+export function waitingNotification(call: CallDto, me: string, locale: RingLocale) {
+  const t = WAITING[locale]
+  const url = callPath(call.id)
+  return {
+    title: t.title(call.title),
+    body: t.body(inTheRoom(call, me)),
+    url,
+    tag: waitingTag(call.id),
+    actions: [{ action: 'join', title: t.join, url }],
   }
 }

@@ -212,7 +212,7 @@
       rows="2"
       maxlength="4000"
       class={[
-        'min-h-10 min-w-0 flex-1 resize-none rounded-md border border-white/15 bg-neutral-950 px-3 py-2 text-sm text-neutral-50 caret-white placeholder:text-neutral-500 focus:border-white/40 focus:outline-none disabled:opacity-50',
+        'field-sizing-content max-h-48 min-h-10 min-w-0 flex-1 resize-y rounded-md border border-white/15 bg-neutral-950 px-3 py-2 text-sm text-neutral-50 caret-white placeholder:text-neutral-500 focus:border-white/40 focus:outline-none disabled:opacity-50',
         voiceActive && 'hidden',
       ]}
       placeholder={m.calls_chat_placeholder()}

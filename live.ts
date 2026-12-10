@@ -87,6 +87,25 @@ const liveRing: CallRingNotice = {
       await pushToPerson(u, { clear: ringTag(callId) })
     })
   },
+  /**
+   * Wish round 12-10: people are in a scheduled call these invitees are not in. Skipped for whoever
+   * switched the alert off (notifications.settings_set callWaitingAlertsEnabled) or is on Do not disturb;
+   * the in-app jingle decides the same in the browser.
+   */
+  async waiting({ call, userIds }) {
+    const [{ pushToPerson }, { memberUiLocale }, { waitingNotification }, { loadCallWaitingAlertsEnabled }, { presence }] = await Promise.all([
+      import('$lib/server/push/person'),
+      import('$lib/server/members/language-db'),
+      import('./ring-push'),
+      import('$lib/server/settings/notification-settings'),
+      import('$lib/server/presence'),
+    ])
+    const tracker = await presence()
+    await eachPerson(userIds, async (u) => {
+      if (!(await loadCallWaitingAlertsEnabled(u)) || tracker.get(u).doNotDisturb) return
+      await pushToPerson(u, waitingNotification(call, u, await memberUiLocale(u)))
+    })
+  },
 }
 
 async function eachPerson(userIds: string[], send: (userId: string) => Promise<void>): Promise<void> {

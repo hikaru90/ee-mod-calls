@@ -178,6 +178,21 @@ export function isRinging(rec: CallRecord, userId: string, now: Date): boolean {
   return !!p && p.response === 'none' && !inRoom(p)
 }
 
+/**
+ * Wish round 12-10: members of a scheduled (windowed) meeting who are waited for — somebody else
+ * (a colleague or a guest) is in the room, they never joined, did not decline and are not being
+ * rung right now. Guests are never alerted (they have no devices here).
+ */
+export function waitingFor(rec: CallRecord, now: Date): string[] {
+  if (!isWindowed(rec) || !isLive(rec.call.state)) return []
+  const inside = rec.participants.filter(inRoom)
+  if (inside.length === 0) return []
+  return rec.participants
+    .filter((p) => !p.userId.includes(':') && p.joinedAt === null && p.response !== 'declined')
+    .filter((p) => inside.some((x) => x.userId !== p.userId) && !isRinging(rec, p.userId, now))
+    .map((p) => p.userId)
+}
+
 const participant = (rec: CallRecord, userId: string) => rec.participants.find((p) => p.userId === userId)
 
 function patch(rec: CallRecord, userId: string, change: Partial<Participant>, now: Date): CallRecord {

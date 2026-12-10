@@ -69,6 +69,7 @@ import {
   inRoom,
   isLive,
   isRinging,
+  waitingFor,
   isWindowed,
   joined,
   left,
@@ -161,6 +162,8 @@ export type CallsDeps = {
 export type CallRingNotice = {
   ringing(input: { call: CallDto; userIds: string[] }): Promise<void>
   stopped(input: { callId: string; userIds: string[] }): Promise<void>
+  /** Wish round 12-10: people are in a scheduled call these invitees have not joined (once per call per person). */
+  waiting(input: { call: CallDto; userIds: string[] }): Promise<void>
 }
 
 /**
@@ -587,11 +590,34 @@ export function createCallsService(d: CallsDeps) {
     }
   }
 
+  /** Who was already alerted that a call waits for them (call id → user ids; this process). */
+  const alerted = new Map<string, Set<string>>()
+
+  /** "People are waiting for you" for invitees who newly are (once per call per person). Logged, never thrown. */
+  async function noticeWaiting(after: CallRecord): Promise<void> {
+    const callId = after.call.id
+    if (!isLive(after.call.state)) {
+      alerted.delete(callId)
+      return
+    }
+    try {
+      const done = alerted.get(callId) ?? new Set<string>()
+      const fresh = waitingFor(after, now()).filter((u) => !done.has(u))
+      if (fresh.length === 0) return
+      for (const u of fresh) done.add(u)
+      alerted.set(callId, done)
+      await d.ring.waiting({ call: dto(after, await peopleById()), userIds: fresh })
+    } catch (err) {
+      console.error(`[calls] waiting notice for call ${callId} failed`, err)
+    }
+  }
+
   async function mutate(id: string, change: (rec: CallRecord) => CallRecord): Promise<CallRecord> {
     const out = await d.store.mutate(id, change)
     if (!out) throw new CallsError('not_found', 'call not found')
     if (!sameRecord(out.before, out.after)) {
       await noticeRing(out.before, out.after)
+      await noticeWaiting(out.after)
       await afterChange(out.before, out.after)
     }
     return out.after
@@ -1457,6 +1483,7 @@ export function createCallsService(d: CallsDeps) {
       }
       const out = await d.store.mutate(rec.call.id, change)
       if (!out || sameRecord(out.before, out.after)) return { applied: false }
+      await noticeWaiting(out.after)
       await afterChange(out.before, out.after)
       return { applied: true }
     },
