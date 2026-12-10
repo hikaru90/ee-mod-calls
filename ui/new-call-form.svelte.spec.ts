@@ -85,11 +85,13 @@ describe('NewCallForm', () => {
     await page.getByLabelText('Later').click()
     await page.getByLabelText('Starts').fill('2030-03-04T14:30')
     await page.getByLabelText('Duration').selectOptions('30')
+    await page.getByLabelText('Notes').fill('Bring the numbers')
     await expect.element(page.getByTestId('new-call-submit')).toHaveTextContent('Schedule')
     await page.getByTestId('new-call-submit').click()
     expect(onschedule.mock.calls[0]![0]).toMatchObject({
       userIds: ['ben'],
       title: 'Kick-off',
+      notes: 'Bring the numbers',
       startsAt: new Date('2030-03-04T14:30').toISOString(),
       durationMinutes: 30,
     })

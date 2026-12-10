@@ -73,6 +73,7 @@ const scheduleInput = z
       .describe('colleagues to invite (member ids)'),
     guests: emails.optional(),
     title: z.string().max(200).optional(),
+    notes: z.string().max(5000).optional().describe('notes for the meeting: they go on its calendar event'),
     starts_at: z
       .string()
       .datetime({ offset: true })
@@ -240,6 +241,7 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
           userIds: i.user_ids,
           guests: i.guests,
           title: i.title ?? null,
+          notes: i.notes ?? null,
           startsAt: i.starts_at ? new Date(i.starts_at) : null,
           durationMinutes: i.duration_minutes ?? null,
           externalUrl: i.external_url ?? null,

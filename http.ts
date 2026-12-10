@@ -23,7 +23,7 @@ export const callsErrorStatus = (err: CallsError): number => STATUS[err.code]
 
 /** POST /api/calls/meetings body → ScheduleInput (shape only; the service validates emails, times, links). */
 export function scheduleInputOf(body: Record<string, unknown>): ScheduleInput {
-  const { userIds, guests, title, startsAt, durationMinutes, externalUrl, inviteLater, timeZone, agenda } = body
+  const { userIds, guests, title, notes, startsAt, durationMinutes, externalUrl, inviteLater, timeZone, agenda } = body
   if (inviteLater !== undefined && typeof inviteLater !== 'boolean')
     throw new CallsError('invalid', 'inviteLater must be true or false')
   if (
@@ -34,6 +34,8 @@ export function scheduleInputOf(body: Record<string, unknown>): ScheduleInput {
   }
   if (title !== undefined && title !== null && typeof title !== 'string')
     throw new CallsError('invalid', 'title must be text')
+  if (notes !== undefined && notes !== null && typeof notes !== 'string')
+    throw new CallsError('invalid', 'notes must be text')
   if (startsAt !== undefined && startsAt !== null && typeof startsAt !== 'string')
     throw new CallsError('invalid', 'startsAt is an ISO time or null (now)')
   const start = typeof startsAt === 'string' ? new Date(startsAt) : null
@@ -52,6 +54,7 @@ export function scheduleInputOf(body: Record<string, unknown>): ScheduleInput {
     userIds: userIds as string[] | undefined,
     guests,
     title: title ?? null,
+    notes: notes ?? null,
     startsAt: start,
     durationMinutes: durationMinutes ?? null,
     externalUrl: externalUrl ?? null,
