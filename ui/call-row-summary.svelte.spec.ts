@@ -31,6 +31,6 @@ describe('call-row-summary.svelte (wish 397dfda6)', () => {
     expect(transcriptSummary).toHaveBeenCalledWith('c2')
     expect(brainRecap).not.toHaveBeenCalled()
     await expect.element(page.getByTestId('calls-summary-text')).toHaveTextContent('Discussed: the offer.')
-    await expect.element(page.getByText('From the call’s transcript · only you see it')).toBeInTheDocument()
+    await expect.element(page.getByText('Call recap from the transcript · shared with the team (a direct-message call’s: with its people)')).toBeInTheDocument()
   })
 })
