@@ -1,3 +1,4 @@
+import type { AgendaPoint } from './agenda'
 /**
  * Calls domain types and the storage seam (Postgres in db-store.ts,
  * in-memory in memory-store.ts for tests). Tables: `call`, `call_participant`
@@ -43,6 +44,8 @@ export type Call = {
    * microphone in the call is transcribed, whatever each person's own switch says.
    */
   transcriptionOffBy: string | null
+  /** The call's agenda (migration 0269, ./agenda.ts): ordered points with their time cuts and ticks. */
+  agenda: AgendaPoint[]
 }
 
 export type Participant = {

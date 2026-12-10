@@ -1,0 +1,15 @@
+import type { RequestHandler } from '$lib/module-kit/types'
+import { readJson } from '../../../../../../../http'
+import { guestRoute } from '../../../../calls-route'
+
+/** Overridable in tests. */
+export const _deps = {
+  service: async () => (await import('../../../../../../../live')).liveCallsService(),
+}
+
+/** Public: a guest in the call ticks an agenda point done or unticks it (`{ pointId, done }`). */
+export const POST: RequestHandler = ({ params, request }) =>
+  guestRoute('A guest ticking an agenda point', _deps.service, async (s) => {
+    const { pointId, done } = await readJson(request)
+    return { call: await s.guestAgendaTick(params.token, pointId, done) }
+  })

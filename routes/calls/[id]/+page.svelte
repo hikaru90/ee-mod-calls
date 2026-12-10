@@ -8,7 +8,7 @@
   import { page } from '$app/state'
   import { browserPresenceChannel, CallPresence } from '$lib/calls/call-presence.svelte'
   import { callTabName, leaveDecision, openCallTab } from '$lib/calls/call-tab'
-  import { brainClient, callsClient, chatClient, shownProblemOf } from '$lib/calls/client'
+  import { agendaClient, brainClient, callsClient, chatClient, shownProblemOf } from '$lib/calls/client'
   import { getLiveCalls } from '$lib/calls/live-calls.svelte'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
@@ -182,6 +182,7 @@
       {brain}
       {chat}
       invite={canInvite ? client : null}
+      agenda={agendaClient()}
       brainRecap={brainApi}
       recapImportHref={(page.data.shell as { assistant?: boolean } | undefined)?.assistant === true ? recapImportHref('/', data.call) : null}
       transcriptHref={`${resolve('/calls')}/${encodeURIComponent(data.call.id)}/transcript`}
