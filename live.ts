@@ -9,7 +9,7 @@ import { CALLS_NOTIFY_CHANNEL, dbCallsStore } from './db-store'
 import { CallsError } from './errors'
 import { CallsHub } from './hub'
 import { liveRoomControl, livekitConfig } from './livekit'
-import { createCallsService, type CallRingNotice, type CallsCalendar, type CallSpeech, type CallsService } from './service'
+import { createCallsService, type CallAgendaJudge, type CallRingNotice, type CallsCalendar, type CallSpeech, type CallsService } from './service'
 import { RING_TIMEOUT_MS } from './state'
 import { dbTranscriptStore } from './transcript-db-store'
 
@@ -152,6 +152,17 @@ export function calendarOverPort(get: <T>(name: string) => Promise<T>): CallsCal
   }
 }
 
+/** Wish round 12-10: Jev decides per open agenda point (enforced, no current judge). */
+const liveAgendaJudge: CallAgendaJudge = async ({ requestedBy, items }) => {
+  const { decideMany } = await import('$lib/server/decisions/decide')
+  const { callsAgendaPointDone } = await import('./decision-kinds')
+  const results = await decideMany(callsAgendaPointDone, items.map((input) => ({ input })), { requestedBy, judge: { none: true } })
+  return results.map((r) => {
+    if (r.outcome !== 'decided') throw new Error(`calls.agenda_point_done: expected a decision, got ${r.outcome}`)
+    return r.choice
+  })
+}
+
 const liveCallBrain: CallBrain = {
   answer: (input) => brainCall(() => liveBrain.answer(input)),
   recap: (input) => brainCall(() => liveBrain.recap(input)),
@@ -191,6 +202,7 @@ export function callsService(ports: CallsPorts): Promise<CallsService> {
       origin: () => normalizeAuthOrigin(env.ORIGIN),
       companyName: () => foundingCompanyName(),
       ring: liveRing,
+      agendaJudge: liveAgendaJudge,
     })
     const sweep = setInterval(() => {
       service.expireRinging().catch((err) => console.error('[calls] ring-timeout sweep failed', err))

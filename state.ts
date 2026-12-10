@@ -1,3 +1,4 @@
+import type { AgendaPoint } from './agenda'
 import type { CallContextKind, CallRecord, CallState, Guest, Participant } from './store'
 import { CallsError } from './errors'
 
@@ -59,6 +60,8 @@ export type NewCallInput = {
   window?: { start: Date; end: Date } | null
   /** Another provider's call link (windowed meetings only). */
   externalUrl?: string | null
+  /** The agenda set when booking (./agenda.ts). */
+  agenda?: AgendaPoint[]
 }
 
 export function newCall(i: NewCallInput): CallRecord {
@@ -91,6 +94,7 @@ export function newCall(i: NewCallInput): CallRecord {
       scheduledEnd: window?.end ?? null,
       externalUrl: i.externalUrl ?? null,
       transcriptionOffBy: null,
+      agenda: i.agenda ?? [],
     },
     participants: [...(i.startedByParticipant ? [row(i.startedBy, 'accepted')] : []), ...invitees.map((u) => row(u, 'none'))],
     guests: [],
@@ -343,6 +347,7 @@ export function sameRecord(a: CallRecord, b: CallRecord): boolean {
     time(ca.scheduledEnd) !== time(cb.scheduledEnd) ||
     ca.externalUrl !== cb.externalUrl ||
     ca.transcriptionOffBy !== cb.transcriptionOffBy ||
+    JSON.stringify(ca.agenda) !== JSON.stringify(cb.agenda) ||
     a.participants.length !== b.participants.length ||
     a.guests.length !== b.guests.length ||
     a.brainListens.length !== b.brainListens.length ||

@@ -128,7 +128,7 @@ export function dbCallsStore(db: AppDatabase): CallsStore {
         const [before] = await withParticipants(tx, [row])
         const after = change(structuredClone(before))
         if (sameRecord(before, after)) return { before, after }
-        await tx.update(calls).set({ state: after.call.state, endedAt: after.call.endedAt, title: after.call.title, transcriptionOffBy: after.call.transcriptionOffBy }).where(eq(calls.id, id))
+        await tx.update(calls).set({ state: after.call.state, endedAt: after.call.endedAt, title: after.call.title, transcriptionOffBy: after.call.transcriptionOffBy, agenda: after.call.agenda }).where(eq(calls.id, id))
         // Guests before participants: a new guest's row exists before its participant row.
         for (const g of after.guests) {
           const was = before.guests.find((x) => x.id === g.id)

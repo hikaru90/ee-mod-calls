@@ -23,7 +23,7 @@ export const callsErrorStatus = (err: CallsError): number => STATUS[err.code]
 
 /** POST /api/calls/meetings body → ScheduleInput (shape only; the service validates emails, times, links). */
 export function scheduleInputOf(body: Record<string, unknown>): ScheduleInput {
-  const { userIds, guests, title, startsAt, durationMinutes, externalUrl, inviteLater, timeZone } = body
+  const { userIds, guests, title, startsAt, durationMinutes, externalUrl, inviteLater, timeZone, agenda } = body
   if (inviteLater !== undefined && typeof inviteLater !== 'boolean')
     throw new CallsError('invalid', 'inviteLater must be true or false')
   if (
@@ -57,6 +57,7 @@ export function scheduleInputOf(body: Record<string, unknown>): ScheduleInput {
     externalUrl: externalUrl ?? null,
     inviteLater,
     timeZone,
+    agenda,
   }
 }
 

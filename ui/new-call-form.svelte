@@ -10,6 +10,8 @@
   import UserAvatar from '$lib/components/user-avatar.svelte'
   import type { ShownError } from '$lib/errors/agent-report'
   import { m } from '$lib/paraglide/messages.js'
+  import AgendaField from './agenda-field.svelte'
+  import { agendaInput, type AgendaRow } from './agenda-view'
 
   /**
    * New call (Contribute proposal 844bab56). The default way is our own call
@@ -23,6 +25,8 @@
    * the invitation was emailed (or why not).
    */
   type Person = { id: string; name: string; email: string; image: string | null }
+  /** The agenda (wish round 12-10): optional points, set with the call. */
+  let agendaRows = $state<AgendaRow[]>([])
   let {
     people,
     ownCallsAvailable,
@@ -130,6 +134,7 @@
         durationMinutes: duration,
         externalUrl: link || null,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        agenda: agendaInput(agendaRows),
       })
     } catch (err) {
       error = shownProblemOf(err)
@@ -333,6 +338,11 @@
         placeholder={m.calls_form_title_placeholder()}
         maxlength={200}
       />
+    </div>
+
+    <div class="flex flex-col gap-1.5">
+      <span class="text-sm font-medium">{m.calls_agenda_form_label()}</span>
+      <AgendaField bind:rows={agendaRows} />
     </div>
 
     <fieldset class="flex flex-col gap-2">

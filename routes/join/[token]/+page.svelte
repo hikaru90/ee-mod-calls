@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { load } from './+page.server'
-  import { guestCallsClient, guestChatClient, type LiveCallClient } from '$lib/calls/client'
+  import { guestAgendaClient, guestCallsClient, guestChatClient, type LiveCallClient } from '$lib/calls/client'
   import type { PageProps } from '$lib/module-kit/types'
   import { m } from '$lib/paraglide/messages.js'
   import { docTitle } from '$lib/shell/title'
@@ -33,4 +33,4 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-<GuestJoin view={data.view} call={data.call} {makeActive} {makeTranscription} {getMedia} {makeChat} />
+<GuestJoin view={data.view} call={data.call} {makeActive} {makeTranscription} {getMedia} {makeChat} agenda={guestAgendaClient(data.token)} />

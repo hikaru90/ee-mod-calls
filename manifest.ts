@@ -32,6 +32,10 @@ export const CALLS_TOOL_NAMES = [
   'calls.chat_post_image',
   'calls.chat_image',
   'calls.chat_read',
+  'calls.agenda_read',
+  'calls.agenda_set',
+  'calls.agenda_next',
+  'calls.agenda_tick',
 ] as const
 
 /**

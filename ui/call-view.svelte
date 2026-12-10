@@ -19,11 +19,12 @@
   import Volume2 from '@lucide/svelte/icons/volume-2'
   import X from '@lucide/svelte/icons/x'
   import { onDestroy, onMount } from 'svelte'
-  import type { BrainClient, CallDto, CallsClient } from '$lib/calls/client'
+  import type { AgendaClient, BrainClient, CallDto, CallsClient } from '$lib/calls/client'
   import { callClock } from '$lib/calls/format'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import { m } from '$lib/paraglide/messages.js'
   import BrainRecap from './brain-recap.svelte'
+  import CallAgendaOverlay from './call-agenda-overlay.svelte'
   import CallBrainPanel from './call-brain-panel.svelte'
   import CallChatPanel from './call-chat-panel.svelte'
   import CallTile from './call-tile.svelte'
@@ -76,6 +77,7 @@
     chat = null,
     chatDictation = true,
     invite = null,
+    agenda = null,
   }: {
     active: ActiveCall
     call: CallDto
@@ -110,6 +112,13 @@
      * of such a call, no button.
      */
     invite?: Pick<CallsClient, 'inviteGuests' | 'revokeGuest'> | null
+    /**
+     * The call's agenda (wish round 12-10): the overlay over the stage — the
+     * running point's stopwatch, ticks, Next; a member edits it (agenda.set).
+     * null: no overlay. Shown while I am in the call and it has an agenda, or
+     * to a member who can add one.
+     */
+    agenda?: AgendaClient | null
   } = $props()
 
   let brainOpen = $state(false)
@@ -598,6 +607,11 @@
             </div>
           {/if}
         </div>
+        {#if agenda && mine && active.inCall && active.call && (active.call.agenda.length > 0 || agenda.set)}
+          <div class="pointer-events-none absolute bottom-3 left-3 z-10 sm:bottom-4 sm:left-4">
+            <CallAgendaOverlay call={active.call} client={agenda} onchange={(c) => active.update(c)} />
+          </div>
+        {/if}
       </div>
       {#if brain && brainOpen && active.inCall}
         <!-- Beside the stage on a wide screen; over it on a phone. -->

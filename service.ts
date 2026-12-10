@@ -14,6 +14,7 @@ import type {
   BrainAnswerDto,
   CallTokenDto,
   CallCalendarPlacement,
+  CallAgendaPointDto,
 } from '$lib/calls/wire'
 import {
   brainListening,
@@ -41,6 +42,20 @@ import {
   type ChatImageUpload,
   type ChatMessage,
 } from './chat'
+import {
+  AGENDA_BY_DECISION,
+  AGENDA_CHECK_CHARS,
+  AGENDA_CHECK_GAP_MS,
+  agendaSegments,
+  nextPoint,
+  parseAgenda,
+  pointsToCheck,
+  setAgenda,
+  tickPoint,
+  type AgendaPoint,
+  type AgendaSegment,
+} from './agenda'
+import type { AgendaPointDoneInput } from './decision-kinds'
 import { CallsError } from './errors'
 import {
   guestJoinUrl,
@@ -149,6 +164,11 @@ export type CallsDeps = {
   calendar: CallsCalendar
   /** Wish bfee466e: rings people outside the app (an OS notification with Join) and stops it again. */
   ring: CallRingNotice
+  /**
+   * Wish round 12-10: Jev's calls.agenda_point_done over one transcript stretch,
+   * one answer per point, in order (decideMany in the live wiring).
+   */
+  agendaJudge: CallAgendaJudge
   now?: () => Date
   newId?: () => string
 }
@@ -172,6 +192,9 @@ export type CallRingNotice = {
  * CallsError('unavailable') when the server has no speech-to-text set up.
  */
 export type CallSpeech = (input: { userId: string; audio: { bytes: Uint8Array; format: string } }) => Promise<string>
+
+/** Is each agenda point done by what was said? One answer per item, in order. */
+export type CallAgendaJudge = (input: { requestedBy: string; items: AgendaPointDoneInput[] }) => Promise<('done' | 'not_done')[]>
 
 /** One recorded chunk of a person's own microphone, as uploaded (never stored). */
 // The wire formats (what the browser reads): the core's, $lib/calls/wire.
@@ -251,6 +274,8 @@ export type ScheduleInput = {
   timeZone: unknown
   /** Booked for a calendar event (Calendar's Add call): the event already carries it, so it is not placed again. */
   fromCalendarEvent?: boolean
+  /** The agenda (wish round 12-10): [{ title, plannedMinutes? }] in order; absent: none. */
+  agenda?: unknown
 }
 
 /** What a LiveKit webhook means for a call (webhook.ts maps the signed event to this). */
@@ -367,6 +392,26 @@ export function createCallsService(d: CallsDeps) {
             return { id: g.id, email: g.email, name: g.displayName, revoked: g.revokedAt !== null, joined: !!p?.joinedAt, inRoom: !!p && inRoom(p) }
           }),
       brain: brainDto(rec, people, opts),
+      agenda: call.agenda.map((p) => agendaPointDto(p, rec, people)),
+    }
+  }
+
+  function participantName(rec: CallRecord, people: Map<string, CallPerson>, id: string): string {
+    const g = rec.guests.find((x) => guestIdentity(x.id) === id)
+    return g ? (g.displayName ?? 'Guest') : (displayName(people.get(id)) ?? 'Former member')
+  }
+
+  function agendaPointDto(p: AgendaPoint, rec: CallRecord, people: Map<string, CallPerson>): CallAgendaPointDto {
+    const byTranscript = p.doneBy === AGENDA_BY_DECISION
+    return {
+      id: p.id,
+      title: p.title,
+      plannedMinutes: p.plannedMinutes,
+      startedAt: p.startedAt,
+      endedAt: p.endedAt,
+      doneAt: p.doneAt,
+      doneByName: p.doneBy === null || byTranscript ? null : participantName(rec, people, p.doneBy),
+      doneByTranscript: byTranscript,
     }
   }
 
@@ -803,7 +848,63 @@ export function createCallsService(d: CallsDeps) {
       endedAt,
       text: text.slice(0, MAX_SEGMENT_TEXT),
     })
+    // Fire-and-log: ticking the agenda from the transcript never fails the chunk itself.
+    if (pointsToCheck(rec.call.agenda).length > 0) {
+      checkAgenda(rec.call.id).catch((err) => console.error('[calls] checking the agenda against the transcript failed', { callId: rec.call.id, err }))
+    }
     return { segment: segmentDto(segment) }
+  }
+
+  /** When each call's agenda was last checked against its transcript (this process). */
+  const agendaChecked = new Map<string, number>()
+  /** Agenda checks running now (one per call at a time). */
+  const agendaChecking = new Set<string>()
+
+  /**
+   * Wish round 12-10: after new speech, Jev reads what was said (and written in
+   * the chat) since the earliest open point started and decides per open point
+   * whether it is done; "done" ticks it (agenda.ts tickPoint: never a point a
+   * person reopened). At most once per AGENDA_CHECK_GAP_MS per call.
+   */
+  async function checkAgenda(callId: string): Promise<void> {
+    const t = now().getTime()
+    if (agendaChecking.has(callId) || t - (agendaChecked.get(callId) ?? 0) < AGENDA_CHECK_GAP_MS) return
+    agendaChecking.add(callId)
+    agendaChecked.set(callId, t)
+    try {
+      const rec = await d.store.get(callId)
+      if (!rec || !isLive(rec.call.state)) return
+      const open = pointsToCheck(rec.call.agenda)
+      if (open.length === 0) return
+      const since = Math.min(...open.map((p) => Date.parse(p.startedAt!)))
+      const said = (await d.transcripts.list(callId)).filter((x) => x.endedAt.getTime() >= since)
+      const written = chatTurns(await d.chat.list(callId)).filter((x) => x.startedAt.getTime() >= since)
+      const lines = [
+        ...said.map((x) => ({ at: x.startedAt.getTime(), line: `${x.speakerName}: ${x.text}` })),
+        ...written.map((x) => ({ at: x.startedAt.getTime(), line: `${x.speakerName} (chat): ${x.text}` })),
+      ]
+        .sort((a, b) => a.at - b.at)
+        .map((x) => x.line)
+      if (lines.length === 0) return
+      const transcript = lines.join('\n').slice(-AGENDA_CHECK_CHARS)
+      const titles = rec.call.agenda.map((p) => p.title)
+      const items = open.map((p) => ({ callId, pointId: p.id, point: p.title, agenda: titles, transcript }))
+      const answers = await d.agendaJudge({ requestedBy: rec.call.startedBy, items })
+      if (answers.length !== items.length) throw new Error(`calls: the agenda judge answered ${answers.length} of ${items.length} points`)
+      const done = open.filter((_p, n) => answers[n] === 'done')
+      if (done.length === 0) return
+      await mutate(callId, (r) =>
+        done.reduce((acc, p) => (acc.call.agenda.some((x) => x.id === p.id) ? tickPoint(acc, p.id, true, AGENDA_BY_DECISION, now()) : acc), r),
+      )
+    } finally {
+      agendaChecking.delete(callId)
+    }
+  }
+
+  /** The agenda's actions, a member's or a guest's: only while the call is not over. */
+  async function agendaAct(rec: CallRecord, change: (r: CallRecord) => CallRecord, forGuest: boolean): Promise<CallDto> {
+    if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
+    return dto(await mutate(rec.call.id, change), await peopleById(), { forGuest })
   }
 
   async function act(userId: string, id: string, transition: (rec: CallRecord, userId: string, at: Date) => CallRecord) {
@@ -1010,8 +1111,10 @@ export function createCallsService(d: CallsDeps) {
         window,
         externalUrl,
       })
-      const { guests, links } = inviteInto(base, host, emails)
-      const rec = addGuests(base, guests, now())
+      const agendaIn = input.agenda === undefined || input.agenda === null ? [] : parseAgenda(input.agenda)
+      const withAgenda = setAgenda(base, agendaIn, newId)
+      const { guests, links } = inviteInto(withAgenda, host, emails)
+      const rec = addGuests(withAgenda, guests, now())
       const res = await d.store.insert(rec)
       if (!res.ok) throw new Error(`calls: a meeting insert was refused as a context clash (${id})`)
       await noticeRing(null, rec)
@@ -1345,6 +1448,51 @@ export function createCallsService(d: CallsDeps) {
       inTheCall(rec, userId)
       const after = await mutate(id, (r) => (on ? brainOn(r, userId, now(), newId()) : brainOff(r, userId, now())))
       return dto(after, await peopleById())
+    },
+
+    /**
+     * The call's agenda and the time spent per point (wish round 12-10):
+     * whoever may see the call — during it and after (the recap, the agent).
+     */
+    async agenda(userId: string, id: string): Promise<{ agenda: CallAgendaPointDto[]; segments: AgendaSegment[] }> {
+      const rec = await visible(userId, id)
+      return { agenda: dto(rec, await peopleById()).agenda, segments: agendaSegments(rec.call.agenda, now()) }
+    },
+
+    /** Replace the agenda (add, rename, reorder, remove); a known point keeps its time cuts and tick. */
+    async setAgenda(userId: string, id: string, raw: unknown): Promise<CallDto> {
+      const points = parseAgenda(raw)
+      return agendaAct(await visible(userId, id), (r) => setAgenda(r, points, newId), false)
+    },
+
+    /** The time cut: the running point ends now and the next (or `pointId`) starts — anyone in the call. */
+    async agendaNext(userId: string, id: string, pointId?: unknown): Promise<CallDto> {
+      if (pointId !== undefined && pointId !== null && typeof pointId !== 'string') throw new CallsError('invalid', 'point_id is text')
+      const rec = await visible(userId, id)
+      inTheCall(rec, userId)
+      return agendaAct(rec, (r) => nextPoint(r, now(), (pointId ?? undefined) as string | undefined), false)
+    },
+
+    /** Tick a point done or untick it (a person's word: the transcript never ticks it again). */
+    async agendaTick(userId: string, id: string, pointId: unknown, done: unknown): Promise<CallDto> {
+      if (typeof pointId !== 'string' || typeof done !== 'boolean') throw new CallsError('invalid', 'point_id is text and done is true or false')
+      return agendaAct(await visible(userId, id), (r) => tickPoint(r, pointId, done, userId, now()), false)
+    },
+
+    /** A guest in the call: the time cut. */
+    async guestAgendaNext(token: string, pointId?: unknown): Promise<CallDto> {
+      if (pointId !== undefined && pointId !== null && typeof pointId !== 'string') throw new CallsError('invalid', 'point_id is text')
+      const { rec, guest } = await usableGuest(token)
+      inTheCall(rec, guestIdentity(guest.id))
+      return agendaAct(rec, (r) => nextPoint(r, now(), (pointId ?? undefined) as string | undefined), true)
+    },
+
+    /** A guest in the call: tick or untick a point. */
+    async guestAgendaTick(token: string, pointId: unknown, done: unknown): Promise<CallDto> {
+      if (typeof pointId !== 'string' || typeof done !== 'boolean') throw new CallsError('invalid', 'point_id is text and done is true or false')
+      const { rec, guest } = await usableGuest(token)
+      inTheCall(rec, guestIdentity(guest.id))
+      return agendaAct(rec, (r) => tickPoint(r, pointId, done, guestIdentity(guest.id), now()), true)
     },
 
     /**

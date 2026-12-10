@@ -8,7 +8,7 @@
   import Video from '@lucide/svelte/icons/video'
   import VideoOff from '@lucide/svelte/icons/video-off'
   import { onDestroy } from 'svelte'
-  import type { CallDto } from '$lib/calls/client'
+  import type { AgendaClient, CallDto } from '$lib/calls/client'
   import ErrorNotice from '$lib/components/error-notice.svelte'
   import PublicFrame from '$lib/components/page/public-frame.svelte'
   import { Button } from '$lib/components/ui/button'
@@ -42,6 +42,7 @@
     makeTranscription,
     getMedia,
     makeChat = null,
+    agenda = null,
   }: {
     /** null: the link is not known. */
     view: GuestPageView | null
@@ -53,6 +54,8 @@
     getMedia: (c: MediaStreamConstraints) => Promise<MediaStream>
     /** The call's chat for this guest (`me` = their identity); null: no chat on this page. */
     makeChat?: ((me: string, callId: string) => CallChat) | null
+    /** The call's agenda as this guest (Next and ticks; no editing); null: no overlay. */
+    agenda?: AgendaClient | null
   } = $props()
 
   let step = $state<'name' | 'preview' | 'call'>('name')
@@ -191,6 +194,7 @@
         {transcription}
         {chat}
         chatDictation={false}
+        {agenda}
       />
     </div>
   {:else}
