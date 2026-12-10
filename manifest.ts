@@ -28,14 +28,14 @@ export const CALLS_TOOL_NAMES = [
   'calls.brain_recap',
   'calls.transcript_summary',
   'calls.recap_get',
-  'calls.chat_post',
-  'calls.chat_post_image',
-  'calls.chat_image',
-  'calls.chat_read',
   'calls.agenda_read',
   'calls.agenda_set',
   'calls.agenda_next',
   'calls.agenda_tick',
+  'calls.chat_post',
+  'calls.chat_post_image',
+  'calls.chat_image',
+  'calls.chat_read',
 ] as const
 
 /**
