@@ -289,6 +289,7 @@ export const fakeCall = (
   transcriptionOff: null,
   guests: [],
   brain: { listening: false, by: null, byName: null, since: null, turnedOnBy: [], shared: [] },
+  agenda: [],
   ...over,
 })
 
