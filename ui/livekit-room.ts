@@ -17,7 +17,7 @@ import {
   type VideoQuality,
 } from '$lib/calls/media-settings'
 import { micLevelFromSamples } from '$lib/voice/voice-message'
-import { GUEST_ATTRIBUTE, GUEST_ROLE } from '../../../modules/calls/guest-attribute'
+import { GUEST_ATTRIBUTE, GUEST_ROLE } from '../guest-attribute'
 import { MediaError, type CallRoom, type RoomSignal } from './room'
 
 /**

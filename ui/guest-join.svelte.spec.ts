@@ -1,4 +1,4 @@
-import type { GuestPageView } from '../../../modules/calls/service'
+import type { GuestPageView } from '../service'
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
 import { page } from 'vitest/browser'

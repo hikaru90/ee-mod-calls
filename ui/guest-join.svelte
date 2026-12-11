@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { GuestPageView } from '../../../modules/calls/service'
+  import type { GuestPageView } from '../service'
   import type { ActiveCall } from './active-call.svelte'
   import type { CallChat } from './call-chat.svelte'
   import type { CallTranscription } from './call-transcription.svelte'
