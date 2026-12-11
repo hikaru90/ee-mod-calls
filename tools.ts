@@ -456,7 +456,7 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       name: 'calls.chat_post_image',
       module: CALLS_MODULE_ID,
       summary:
-        'Paste an image (content_base64, a raster type, at most 10 MB) as a line in the chat of a live call you are in; everyone in the call sees it.',
+        'Paste an image (content_base64, a raster type, at most 25 MB; it is shrunk to a 2560 px long edge, WebP) as a line in the chat of a live call you are in; everyone in the call sees it.',
       auditClass: 'mutate',
       activity: (input: z.infer<typeof chatImageInput>) =>
         `Pasted an image in the chat of call ${input.call_id}`,

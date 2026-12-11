@@ -3,12 +3,12 @@ import { heardChat, heardTranscriptText, heardTurns } from './brain'
 import {
   chatTurns,
   MAX_CHAT_BODY,
-  MAX_CHAT_IMAGE_BYTES,
   MemoryChatStore,
   parseChatBody,
   type ChatMessage,
 } from './chat'
 import { CallsError } from './errors'
+import { compressChatImage, MAX_CHAT_IMAGE_UPLOAD_BYTES } from '$lib/server/images/chat-image'
 import { guestIdentity } from './state'
 import { fixture } from './test-fixtures'
 import { mergeTurns, type TranscriptSegment } from './transcript'
@@ -265,20 +265,21 @@ describe('pasting an image in the chat (wish 4fbf9991)', () => {
   const png = {
     name: 'screenshot.png',
     mime: 'image/png',
-    bytes: new Uint8Array([137, 80, 78, 71, 1, 2, 3]),
+    bytes: new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')), // a real 1×1 PNG: pastes are decoded + compressed
   }
 
   it('a member posts an image line; everyone who reads the chat sees and opens it', async () => {
     const { f, id } = await liveDm()
     const line = await f.service.postChatImage('ann', id, png)
+    const stored = await compressChatImage(png)
     expect(line).toMatchObject({
       authorId: 'ann',
       body: '',
-      image: { name: 'screenshot.png', mime: 'image/png', size: 7 },
+      image: { name: stored.name, mime: stored.mime, size: stored.bytes.byteLength },
     })
     expect((await f.service.chat('ben', id)).messages).toEqual([line])
     const img = await f.service.chatImage('ben', id, line.image!.id)
-    expect(img).toEqual({ mime: 'image/png', bytes: png.bytes })
+    expect(img).toEqual({ mime: stored.mime, bytes: stored.bytes })
     expect(await rejection(f.service.chatImage('cat', id, line.image!.id))).toBe('not_found')
     expect(
       await rejection(f.service.chatImage('ben', id, '00000000-0000-4000-8000-000000000000')),
@@ -297,7 +298,7 @@ describe('pasting an image in the chat (wish 4fbf9991)', () => {
       await rejection(
         f.service.postChatImage('ann', id, {
           ...png,
-          bytes: new Uint8Array(MAX_CHAT_IMAGE_BYTES + 1),
+          bytes: new Uint8Array(MAX_CHAT_IMAGE_UPLOAD_BYTES + 1),
         }),
       ),
     ).toBe('invalid')

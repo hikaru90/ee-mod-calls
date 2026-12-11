@@ -36,6 +36,7 @@ import {
   CHAT_PAGE,
   chatTurns,
   parseChatBody,
+  MAX_CHAT_IMAGE_BYTES,
   parseChatImage,
   type CallChatStore,
   type ChatImageInfo,
@@ -110,6 +111,7 @@ import {
   type CallsStore,
   type Guest,
 } from './store'
+import { compressChatImage } from '$lib/server/images/chat-image'
 import { MAX_CHUNK_BYTES, MAX_CHUNK_MS, MAX_SEGMENT_TEXT, mergeTurns, type TranscriptSegment, type TranscriptStore } from './transcript'
 
 /**
@@ -535,7 +537,17 @@ export function createCallsService(d: CallsDeps) {
     author: { id: string; kind: 'member' | 'guest'; name: string },
     raw: ChatImageUpload,
   ): Promise<CallChatMessageDto> {
-    const file = parseChatImage(raw)
+    // Capped, then shrunk like a Messages image (wish bda5c6b4); the stored copy keeps the column's 10 MB check.
+    const parsed = parseChatImage(raw)
+    let file: ChatImageUpload
+    try {
+      const c = await compressChatImage(parsed)
+      file = { name: c.name, mime: c.mime ?? parsed.mime, bytes: c.bytes }
+    } catch (err) {
+      throw new CallsError('invalid', `the image could not be read (${err instanceof Error ? err.message : String(err)})`)
+    }
+    if (file.bytes.byteLength > MAX_CHAT_IMAGE_BYTES)
+      throw new CallsError('invalid', `even compressed, the image is larger than ${MAX_CHAT_IMAGE_BYTES / 1024 / 1024} MB`)
     const imageId = newId()
     const at = now()
     await d.chat.addImage({

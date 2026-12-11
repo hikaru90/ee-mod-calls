@@ -1,3 +1,4 @@
+import { chatImageTooLargeMessage, MAX_CHAT_IMAGE_UPLOAD_BYTES } from '$lib/server/images/chat-image'
 import type { TranscriptTurn } from './transcript'
 import { CallsError } from './errors'
 
@@ -65,7 +66,7 @@ export type CallChatStore = {
   imageInfo(ids: string[]): Promise<Map<string, ChatImageInfo>>
 }
 
-/** The largest pasted image (the column's check). */
+/** The largest pasted image as stored (the column's check), after compression. */
 export const MAX_CHAT_IMAGE_BYTES = 10 * 1024 * 1024
 
 /** Raster images the browser shows inline (SVG never: active content) — Messages' rule (isInlineImage). */
@@ -73,7 +74,7 @@ const INLINE_IMAGE = /^image\/(png|jpe?g|gif|webp|avif)$/i
 
 export type ChatImageUpload = { name: string; mime: string; bytes: Uint8Array }
 
-/** A pasted image: a raster type, 1 byte – MAX_CHAT_IMAGE_BYTES, a name (defaulted for a clipboard image). */
+/** A pasted image: a raster type, 1 byte – MAX_CHAT_IMAGE_UPLOAD_BYTES (before compression), a name (defaulted for a clipboard image). */
 export function parseChatImage(raw: ChatImageUpload): ChatImageUpload {
   if (!INLINE_IMAGE.test(raw.mime))
     throw new CallsError(
@@ -81,11 +82,8 @@ export function parseChatImage(raw: ChatImageUpload): ChatImageUpload {
       'only images (PNG, JPEG, GIF, WebP, AVIF) can be pasted in the chat',
     )
   if (raw.bytes.byteLength === 0) throw new CallsError('invalid', 'the image is empty')
-  if (raw.bytes.byteLength > MAX_CHAT_IMAGE_BYTES)
-    throw new CallsError(
-      'invalid',
-      `an image in the chat is at most ${MAX_CHAT_IMAGE_BYTES / 1024 / 1024} MB`,
-    )
+  if (raw.bytes.byteLength > MAX_CHAT_IMAGE_UPLOAD_BYTES)
+    throw new CallsError('invalid', chatImageTooLargeMessage(raw.name.trim() || 'image', raw.bytes.byteLength))
   const name = raw.name.trim().slice(0, 200) || 'image'
   return { name, mime: raw.mime.toLowerCase(), bytes: raw.bytes }
 }
