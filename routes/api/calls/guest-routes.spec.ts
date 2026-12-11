@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { isForbiddenCrossSiteForm } from '$lib/server/csrf'
-import { fixture } from '../../../test-fixtures'
+import { isForbiddenCrossSiteForm } from 'eigen-sdk/official'
+import { bindCallsTestHosts, fixture } from '../../../test-fixtures'
 import * as inviteRoute from './[id]/guests/+server'
 import * as revokeRoute from './[id]/guests/[guestId]/+server'
 import * as guestRoute from './guest/[token]/+server'
 import * as joinRoute from './guest/[token]/join/+server'
 import * as leaveRoute from './guest/[token]/leave/+server'
 import * as meetingsRoute from './meetings/+server'
+
+// The page host and actions (the one error shape) and the audio upload rules these routes run against.
+bindCallsTestHosts()
 
 /** Meetings with guests over HTTP (proposal 844bab56), on one in-memory service. */
 function wire() {

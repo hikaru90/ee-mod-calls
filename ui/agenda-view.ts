@@ -1,4 +1,4 @@
-import type { AgendaPointInput, CallDto } from '$lib/calls/client'
+import type { AgendaPointInput, CallDto } from '../published/client'
 
 /**
  * The agenda overlay's view state (wish round 12-10), pure: which point runs,

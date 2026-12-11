@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { CallsError } from '../../../errors'
-import { fixture } from '../../../test-fixtures'
+import { bindCallsTestHosts, fixture } from '../../../test-fixtures'
 import * as transcriptRoute from './[id]/transcript/+server'
 import * as transcriptionRoute from './[id]/transcription/+server'
 import * as guestTranscriptRoute from './guest/[token]/transcript/+server'
 import * as guestTranscriptionRoute from './guest/[token]/transcription/+server'
+
+// The page host and actions (the one error shape) and the audio upload rules these routes run against.
+bindCallsTestHosts()
 
 /** Call transcripts over HTTP: chunks in (raw audio), my switch, reading the transcript. One in-memory service. */
 function wire() {

@@ -1,7 +1,7 @@
-import type { CallChatMessageDto, ChatClient } from '$lib/calls/client'
-import { shownProblemOf } from '$lib/calls/client'
-import type { ShownError } from '$lib/errors/agent-report'
-import { m } from '$lib/paraglide/messages.js'
+import type { CallChatMessageDto, ChatClient } from '../published/client'
+import { shownProblemOf } from '../published/client'
+import type { ShownError } from 'eigen-sdk/official/ui'
+import { m } from './m'
 
 /**
  * The chat of the call I am in (proposal bb05b451), a member's or a guest's

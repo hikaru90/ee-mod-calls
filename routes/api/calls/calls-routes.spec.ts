@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { AccessToken, TokenVerifier } from 'livekit-server-sdk'
 import { describe, expect, it } from 'vitest'
-import { isCsrfExempt, isForbiddenCrossSiteForm } from '$lib/server/csrf'
+import { isCsrfExempt, isForbiddenCrossSiteForm } from 'eigen-sdk/official'
 import { livekitConfig } from '../../../livekit'
-import { fixture, TEST_LIVEKIT_ENV } from '../../../test-fixtures'
+import { bindCallsTestHosts, fixture, TEST_LIVEKIT_ENV } from '../../../test-fixtures'
 import * as callsRoute from './+server'
 import * as oneRoute from './[id]/+server'
 import * as acceptRoute from './[id]/accept/+server'
@@ -12,6 +12,9 @@ import * as hangupRoute from './[id]/hangup/+server'
 import * as tokenRoute from './[id]/token/+server'
 import * as webhookRoute from './livekit/+server'
 import * as streamRoute from './stream/+server'
+
+// The page host and actions (the one error shape) and the audio upload rules these routes run against.
+bindCallsTestHosts()
 
 /** All routes on one in-memory service (the fixture's Ann/Ben/Cat/Dan, DM dm-ann-ben). */
 function wire() {

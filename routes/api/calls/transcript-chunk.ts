@@ -1,8 +1,11 @@
 import type { TranscriptChunk } from '../../../service'
 import { error } from '@sveltejs/kit'
-import { readAudioUpload } from '$lib/server/llm/audio-upload'
-import { sttFormatFromMime } from '$lib/server/llm/stt-audio'
+import { speechOf, type ModuleSpeech } from 'eigen-sdk/official'
+import { callsContext } from '../../../context'
 import { MAX_CHUNK_BYTES } from '../../../transcript'
+
+/** The core's audio upload rules (speechOf(ctx)); a spec gives its own. */
+export const _chunkDeps: { speech: () => ModuleSpeech } = { speech: () => speechOf(callsContext()) }
 
 /** The header carrying how long the chunk lasts, in whole milliseconds (the server times the segment by it). */
 export const CHUNK_DURATION_HEADER = 'x-chunk-duration-ms'
@@ -21,8 +24,9 @@ export async function readTranscriptChunk(request: Request): Promise<TranscriptC
   if (!/^\d{1,9}$/.test(raw)) error(400, `${CHUNK_DURATION_HEADER} must be the chunk's length in milliseconds`)
   const rawAge = request.headers.get(CHUNK_AGE_HEADER)?.trim()
   if (rawAge !== undefined && !/^\d{1,9}$/.test(rawAge)) error(400, `${CHUNK_AGE_HEADER} must be whole milliseconds`)
-  const audio = await readAudioUpload(request, MAX_CHUNK_BYTES, sttFormatFromMime)
-  const format = sttFormatFromMime(audio.mimeType)
+  const speech = _chunkDeps.speech()
+  const audio = await speech.readAudioUpload(request, MAX_CHUNK_BYTES)
+  const format = speech.formatFromMime(audio.mimeType)
   if (!format) error(400, `unsupported audio type: ${audio.mimeType || 'unknown'}`)
   return { bytes: audio.bytes, format, durationMs: Number(raw), ...(rawAge !== undefined ? { ageMs: Number(rawAge) } : {}) }
 }

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { guestIdentity } from '../../../state'
-import { fixture } from '../../../test-fixtures'
+import { bindCallsTestHosts, fixture } from '../../../test-fixtures'
 import * as chatRoute from './[id]/chat/+server'
 import * as guestChatRoute from './guest/[token]/chat/+server'
+
+// The page host and actions (the one error shape) and the audio upload rules these routes run against.
+bindCallsTestHosts()
 
 /** The chat in a call over HTTP (proposal bb05b451): members by session, guests by their link. */
 function wire() {

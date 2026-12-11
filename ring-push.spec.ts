@@ -1,4 +1,4 @@
-import type { CallDto } from '$lib/calls/wire'
+import type { CallDto } from './published/wire'
 import { describe, expect, it } from 'vitest'
 import { ringNotification, ringTag, waitingNotification } from './ring-push'
 

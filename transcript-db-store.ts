@@ -1,10 +1,10 @@
 import type { NewTranscriptSegment, TranscriptSegment, TranscriptStore } from './transcript'
 import { and, asc, count, eq, gt, inArray } from 'drizzle-orm'
-import { callTranscriptSegments } from '$lib/server/db/calls.schema'
-import type { AppDatabase } from '$lib/server/db/context'
+import { callTranscriptSegments } from './schema'
+import type { CallsDb } from './schema'
 
 /** Call transcript segments in Postgres (call_transcript_segment, migration 0157). */
-export function dbTranscriptStore(db: AppDatabase): TranscriptStore {
+export function dbTranscriptStore(db: CallsDb): TranscriptStore {
   return {
     async add(segment: NewTranscriptSegment): Promise<TranscriptSegment> {
       const [row] = await db.insert(callTranscriptSegments).values(segment).returning()

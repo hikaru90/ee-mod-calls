@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit'
-import type { PageServerLoad } from '$lib/module-kit/types'
+import type { PageServerLoad } from 'eigen-sdk/official/ui/types'
 
 /**
  * /calls/[id]: the call page — a call's own tab, full-screen without the app

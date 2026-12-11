@@ -1,4 +1,4 @@
-import type { RequestHandler } from '$lib/module-kit/types'
+import type { RequestHandler } from 'eigen-sdk/official/ui/types'
 import { readJson, startInputOf } from '../../../http'
 import { callsRoute } from './calls-route'
 

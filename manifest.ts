@@ -1,4 +1,4 @@
-import type { ModuleManifest } from '$lib/kernel/modules'
+import type { OfficialModuleManifestFull } from 'eigen-sdk/official'
 
 export const CALLS_MODULE_ID = 'calls'
 
@@ -46,7 +46,7 @@ export const CALLS_TOOL_NAMES = [
  * guests, and as a person their Brain switch, shares and recap, and the
  * call's chat (write, read) — and never gets a media token.
  */
-export const callsManifest: ModuleManifest = {
+export const callsManifest: OfficialModuleManifestFull = {
   id: CALLS_MODULE_ID,
   name: 'Calls',
   version: '0.1.0',

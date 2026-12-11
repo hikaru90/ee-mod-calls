@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { AppDatabase } from '$lib/server/db/context'
+import type { CallsDb } from './schema'
 import { CALLS_CHAT_NOTIFY_CHANNEL, chatSeqOf, dbChatStore } from './chat-db-store'
 import { dbCallsStore } from './db-store'
 import { newCall } from './state'
@@ -25,7 +25,7 @@ describe('chatSeqOf (the NOTIFY payload)', () => {
 
 describe.skipIf(!url)('dbChatStore (Postgres)', () => {
   let sql: postgres.Sql
-  let db: AppDatabase
+  let db: CallsDb
   const ids: string[] = []
 
   const make = async () => {
@@ -57,7 +57,7 @@ describe.skipIf(!url)('dbChatStore (Postgres)', () => {
 
   beforeAll(() => {
     sql = postgres(url!, { prepare: false, max: 3, onnotice: () => {} })
-    db = drizzle(sql) as unknown as AppDatabase
+    db = drizzle(sql) as unknown as CallsDb
   })
 
   afterAll(async () => {

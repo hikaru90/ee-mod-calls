@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { CallDto } from '$lib/calls/client'
-import { CallRequestError } from '$lib/calls/client'
+import type { CallDto } from '../published/client'
+import { CallRequestError } from '../published/client'
 import { ActiveCall } from './active-call.svelte'
 import { CallTranscription, type ChunkRecorder } from './call-transcription.svelte'
 import { FakeRoom, fakeCall, fakeEnv, fakeToken } from './fake-room'

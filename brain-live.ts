@@ -1,6 +1,4 @@
-import type { AiTaskId } from '$lib/ai-usage/tasks'
-import { EmptyReplyError } from '$lib/server/llm/empty-reply'
-import { assertOutputScript } from '$lib/server/llm/output-language'
+import { brainAnswersOf, companyOf, EmptyReplyError, type OfficialModuleContext } from 'eigen-sdk/official'
 import { brainAnswerMessages, brainRecapMessages, type CallBrain } from './brain'
 
 /**
@@ -33,7 +31,9 @@ export type LiveBrainDeps = {
   /** The language a person reads generated text in (user_preference.preferred_language). */
   language: (userId: string) => Promise<string>
   /** The gateway's chat completion (llmChatCompletion). */
-  complete: (input: { userId: string; messages: ChatMessage[]; temperature: number; task: AiTaskId; contentOrigin: 'memory' }) => Promise<unknown>
+  complete: (input: { userId: string; messages: ChatMessage[]; temperature: number; task: string; contentOrigin: 'memory' }) => Promise<unknown>
+  /** Refuses a text in a script the language is not written in (the gateway's output-language rule). */
+  assertOutputScript: (text: string, opts: { language: string; what: string; source?: string }) => string
 }
 
 type Choice = { finish_reason?: unknown; message?: { content?: unknown } }
@@ -93,7 +93,7 @@ export function createLiveBrain(d: LiveBrainDeps): CallBrain {
           contentOrigin: 'memory',
         })
         // A letter in a script the language is not written in (and the call did not contain) is refused, never stored.
-        return assertOutputScript(replyText(response), {
+        return d.assertOutputScript(replyText(response), {
           language,
           what: input.whole ? 'call summary' : 'call recap',
           source: [input.callTitle, ...input.people, input.heard].join('\n'),
@@ -102,23 +102,19 @@ export function createLiveBrain(d: LiveBrainDeps): CallBrain {
   }
 }
 
-/** Production wiring: lazy imports keep the calls module free of DB/LLM imports at load. */
-export const liveBrain: CallBrain = createLiveBrain({
-  onCompanyProvider: async (fn) => {
-    const { onCompanyProvider } = await import('$lib/server/llm/company-provider')
-    return onCompanyProvider(fn)
-  },
-  withDbUser: async (userId, fn) => {
-    const { withDbUser } = await import('$lib/server/db')
-    return withDbUser(userId, () => fn())
-  },
-  memoryAnswer: async (userId, question) => {
-    const { composeAnswer, formatComposedAnswerForUser } = await import('$lib/server/qa/compose-answer')
-    return formatComposedAnswerForUser((await composeAnswer({ userId, question })).answer)
-  },
-  language: async (userId) => (await import('$lib/server/llm/user-language')).userOutputLanguage(userId),
-  complete: async (input) => {
-    const { llmChatCompletion } = await import('$lib/server/llm/llm-client')
-    return llmChatCompletion(input)
-  },
-})
+/**
+ * Production wiring, all through the SDK context: the company's provider and the gateway's completion
+ * (ctx.llm), the asker's row-level scope (ctx.people.asPerson), their Memory answer
+ * (brainAnswersOf(ctx), the assistant's composeAnswer) and the language they read
+ * (companyOf(ctx).outputLanguage).
+ */
+export function liveBrain(ctx: OfficialModuleContext): CallBrain {
+  return createLiveBrain({
+    onCompanyProvider: (fn) => ctx.llm.onCompanyProvider(fn),
+    withDbUser: (userId, fn) => ctx.people.asPerson(userId, fn),
+    memoryAnswer: (userId, question) => brainAnswersOf(ctx).memoryAnswer(userId, question),
+    language: (userId) => companyOf(ctx).outputLanguage(userId),
+    complete: (input) => ctx.llm.chat(input),
+    assertOutputScript: (text, opts) => ctx.llm.assertOutputScript(text, opts),
+  })
+}

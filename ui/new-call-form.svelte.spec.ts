@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
 import { page, userEvent } from 'vitest/browser'
-import type { ScheduleCall, ScheduleResult } from '$lib/calls/client'
+import type { ScheduleCall, ScheduleResult } from '../published/client'
 import NewCallForm from './new-call-form.svelte'
 
 /** The New call dialog's form (proposal 844bab56): guests by email first, another provider's link second. */

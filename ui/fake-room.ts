@@ -1,8 +1,8 @@
 import type { CallEnv, MediaDevicesLike } from './active-call.svelte'
-import type { CallParticipant, Device, MediaFailure } from '$lib/calls/call-state'
-import type { CallDto, CallTokenDto } from '$lib/calls/client'
-import type { DeviceInfo, DeviceKind, DeviceStorage } from '$lib/calls/devices'
-import type { MediaSettings } from '$lib/calls/media-settings'
+import type { CallParticipant, Device, MediaFailure } from './call-state'
+import type { CallDto, CallTokenDto } from '../published/client'
+import type { DeviceInfo, DeviceKind, DeviceStorage } from '../published/devices'
+import type { MediaSettings } from './media-settings'
 import { MediaError, type CallRoom, type RoomSignal } from './room'
 
 /**

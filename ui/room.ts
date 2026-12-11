@@ -1,6 +1,6 @@
-import type { CallParticipant, Device, EndReason, MediaFailure } from '$lib/calls/call-state'
-import type { DeviceKind } from '$lib/calls/devices'
-import type { MediaSettings } from '$lib/calls/media-settings'
+import type { CallParticipant, Device, EndReason, MediaFailure } from './call-state'
+import type { DeviceKind } from '../published/devices'
+import type { MediaSettings } from './media-settings'
 
 /**
  * The live call's seam onto the media server (plan/video-calls.md §3). The

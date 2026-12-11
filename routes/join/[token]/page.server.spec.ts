@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { fixture } from '../../../test-fixtures'
+import { bindCallsTestHosts, fixture } from '../../../test-fixtures'
 import { _deps, load } from './+page.server'
+
+// The page host and actions (the one error shape) and the audio upload rules these routes run against.
+bindCallsTestHosts()
 
 /** The guest page's load (proposal 844bab56): every link state, the call only while the link works. */
 

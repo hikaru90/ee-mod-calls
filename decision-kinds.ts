@@ -1,4 +1,4 @@
-import { defineDecisionKind } from '$lib/server/decisions/kind'
+import type { DecisionKindSpecFull } from 'eigen-sdk/official'
 
 /**
  * Calls' decision kinds (plan/phase-company-brain.md §5). `calls.agenda_point_done`
@@ -10,6 +10,9 @@ import { defineDecisionKind } from '$lib/server/decisions/kind'
  * question per open point (agenda.ts pointsToCheck).
  *
  * The log keeps the call and the point's id, never what was said or the title.
+ *
+ * A plain spec (contracts/sdk/official/decisions.ts): the core's catalog (modules/decision-kinds.ts)
+ * makes it a kind; the module asks through decisionsOf(ctx).pickMany.
  */
 
 export type AgendaPointDoneInput = {
@@ -26,7 +29,7 @@ export type AgendaPointDoneInput = {
 const stretch = (i: AgendaPointDoneInput) =>
   ['# The call’s agenda', ...i.agenda.map((t, n) => `${n + 1}. ${t}`), '', '# What was said since this point started', i.transcript].join('\n')
 
-export const callsAgendaPointDone = defineDecisionKind<AgendaPointDoneInput, 'done' | 'not_done'>({
+export const callsAgendaPointDone: DecisionKindSpecFull<AgendaPointDoneInput, 'done' | 'not_done'> = {
   id: 'calls.agenda_point_done',
   module: 'calls',
   title: 'Is this agenda point done, by what was said in the call?',
@@ -45,6 +48,6 @@ export const callsAgendaPointDone = defineDecisionKind<AgendaPointDoneInput, 'do
     question: (i) => `The agenda point: "${i.point}"`,
   },
   logInput: (i) => ({ callId: i.callId, pointId: i.pointId }),
-})
+}
 
-export const CALLS_DECISION_KINDS = [callsAgendaPointDone] as const
+export const CALLS_DECISION_SPECS = [callsAgendaPointDone] as const

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CallParticipant, CallTile } from '$lib/calls/call-state'
+import type { CallParticipant, CallTile } from './call-state'
 import { gridLayout, nextSpeaker, stageOf } from './layout'
 
 const person = (identity: string, over: Partial<CallParticipant> = {}): CallParticipant => ({

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BRAIN_CALL_SYSTEM_PROMPT, BRAIN_RECAP_SYSTEM_PROMPT } from './brain'
-import { EmptyReplyError } from '$lib/server/llm/empty-reply'
+import { assertOutputScript, EmptyReplyError } from 'eigen-sdk/official'
 import { createLiveBrain, replyText, type LiveBrainDeps } from './brain-live'
 
 /**
@@ -33,6 +33,7 @@ function fakes(opts: { memory?: string; reply?: string; language?: string } = {}
       return opts.memory ?? 'Answer: Not in memory.'
     },
     language: async () => opts.language ?? 'en',
+    assertOutputScript,
     complete: async (input) => {
       log.push(`complete:${input.userId}:${scope}`)
       completions.push(input)

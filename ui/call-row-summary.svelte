@@ -1,10 +1,10 @@
 <script lang="ts">
   import Sparkles from '@lucide/svelte/icons/sparkles'
-  import type { BrainClient } from '$lib/calls/client'
-  import { shownProblemOf } from '$lib/calls/client'
-  import ErrorNotice from '$lib/components/error-notice.svelte'
-  import type { ShownError } from '$lib/errors/agent-report'
-  import { m } from '$lib/paraglide/messages.js'
+  import type { BrainClient } from '../published/client'
+  import { shownProblemOf } from '../published/client'
+  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import type { ShownError } from 'eigen-sdk/official/ui'
+  import { m } from './m'
 
   /**
    * A /calls row's summary (wish 397dfda6): for whoever switched the Company

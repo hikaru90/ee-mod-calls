@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { AppDatabase } from '$lib/server/db/context'
+import type { CallsDb } from './schema'
 import { brainOff, brainOn, shareBrainAnswer } from './brain'
 import { dbBrainAnswerStore } from './brain-db-store'
 import { dbCallsStore } from './db-store'
@@ -20,7 +20,7 @@ const url = process.env.DATABASE_URL?.trim()
 
 describe.skipIf(!url)('Company Brain stores (Postgres)', () => {
   let sql: postgres.Sql
-  let db: AppDatabase
+  let db: CallsDb
   const ids: string[] = []
   const at = (s: number) => new Date(Date.UTC(2026, 10, 19, 10, 0, s))
 
@@ -44,7 +44,7 @@ describe.skipIf(!url)('Company Brain stores (Postgres)', () => {
 
   beforeAll(() => {
     sql = postgres(url!, { prepare: false, max: 2, onnotice: () => {} })
-    db = drizzle(sql) as unknown as AppDatabase
+    db = drizzle(sql) as unknown as CallsDb
   })
 
   afterAll(async () => {

@@ -1,9 +1,9 @@
 <script lang="ts">
   import MicOff from '@lucide/svelte/icons/mic-off'
   import ScreenShare from '@lucide/svelte/icons/screen-share'
-  import type { CallTile } from '$lib/calls/call-state'
-  import UserAvatar from '$lib/components/user-avatar.svelte'
-  import { m } from '$lib/paraglide/messages.js'
+  import type { CallTile } from './call-state'
+  import { UserAvatar } from 'eigen-sdk/official/ui'
+  import { m } from './m'
 
   /**
    * One person (or one shared screen) in the call. Video is always muted:

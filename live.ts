@@ -1,7 +1,26 @@
 import type { CallBrain } from './brain'
 import type { CallContextPort, CallLogPort } from './context-port'
 import type { CallsDirectory } from './store'
-import type { CalendarCallEvents } from '$lib/ports/calendar'
+import type { CallCalendarEvent } from './service'
+import { drizzle } from 'drizzle-orm/postgres-js'
+import {
+  authOf,
+  decisionsOf,
+  directoryOf,
+  hubServices,
+  installOf,
+  isLlmNotConfigured,
+  mailOf,
+  notificationSettingsOf,
+  presenceOf,
+  speechOf,
+  toolErrorCode,
+  chatImagesOf,
+  type OfficialModuleContext,
+} from 'eigen-sdk/official'
+import { callsContext } from './context'
+import * as schema from './schema'
+import type { CallsDb } from './schema'
 import { dbBrainAnswerStore } from './brain-db-store'
 import { liveBrain } from './brain-live'
 import { CALLS_CHAT_NOTIFY_CHANNEL, chatSeqOf, dbChatStore } from './chat-db-store'
@@ -14,27 +33,26 @@ import { RING_TIMEOUT_MS } from './state'
 import { dbTranscriptStore } from './transcript-db-store'
 
 /**
- * Live wiring: the Postgres store over the app pool (company-level tables, no
- * RLS), the members table as directory, LiveKit from the env (read at use
- * time), the conversation port handed in by the composition root, one hub per
- * process fed by LISTEN ee_calls (call changes) and LISTEN ee_calls_chat (chat
- * lines), and a sweep that stores elapsed ring windows
- * (every read also derives them, so a slow sweep is never visible).
+ * Live wiring, all through the SDK context the core's module host injects (plan/phase-module-repos.md
+ * R1, R3): the Postgres store on the module's own connection (ctx.data.db(), schema mod_calls; no
+ * RLS), the member list as directory, LiveKit from the env (read at use time), Messages' conversation
+ * ports, one hub per process fed by LISTEN ee_calls (call changes) and LISTEN ee_calls_chat (chat
+ * lines), and a sweep that stores elapsed ring windows (every read also derives them, so a slow
+ * sweep is never visible).
  */
+
+/** The module's tables on its own connection (schema.ts). */
+export const callsDb = (ctx: OfficialModuleContext): CallsDb => drizzle(ctx.data.db(), { schema })
 
 const SWEEP_MS = Math.min(5_000, RING_TIMEOUT_MS)
 
 let servicePromise: Promise<CallsService> | null = null
 let hubPromise: Promise<CallsHub> | null = null
 
-async function liveDirectory(): Promise<CallsDirectory> {
-  const { dbMemberStore } = await import('$lib/server/members/db-store')
-  const { getUserRole } = await import('$lib/server/auth/user-role')
+function liveDirectory(ctx: OfficialModuleContext): CallsDirectory {
   return {
-    async listPeople() {
-      return (await dbMemberStore.listMembers()).map((m) => ({ id: m.id, name: m.name, email: m.email }))
-    },
-    role: (userId) => getUserRole(userId),
+    listPeople: () => directoryOf(ctx).members(),
+    role: (userId) => authOf(ctx).roleOf(userId),
   }
 }
 
@@ -52,14 +70,11 @@ async function liveDirectory(): Promise<CallsDirectory> {
  * 2026-11-19) and no LLM judge per chunk: the browser drops silent chunks
  * before upload ($lib/voice/clip-speech.ts).
  */
-const liveSpeech: CallSpeech = async ({ userId, audio }) => {
-  const { onCompanyProvider } = await import('$lib/server/llm/company-provider')
-  const { isLlmNotConfiguredError } = await import('$lib/server/llm/errors')
-  const { transcribeAudio } = await import('$lib/server/llm/stt-client')
+const liveSpeech = (ctx: OfficialModuleContext): CallSpeech => async ({ userId, audio }) => {
   try {
-    return await onCompanyProvider(() => transcribeAudio({ userId, audio, task: 'speech.stt', contentOrigin: 'memory' }))
+    return await ctx.llm.onCompanyProvider(() => speechOf(ctx).transcribe({ userId, audio, task: 'speech.stt', contentOrigin: 'memory' }))
   } catch (err) {
-    if (isLlmNotConfiguredError(err)) throw new CallsError('unavailable', err instanceof Error ? err.message : String(err))
+    if (isLlmNotConfigured(err)) throw new CallsError('unavailable', err instanceof Error ? err.message : String(err))
     throw new Error(`speech to text failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
   }
 }
@@ -70,21 +85,17 @@ const liveSpeech: CallSpeech = async ({ userId, audio }) => {
  * notifications on is skipped (the in-app card still rings). Every person is
  * tried; failures are thrown together after.
  */
-const liveRing: CallRingNotice = {
+const liveRing = (ctx: OfficialModuleContext): CallRingNotice => ({
   async ringing({ call, userIds }) {
-    const [{ pushToPerson }, { memberUiLocale }, { ringNotification }] = await Promise.all([
-      import('$lib/server/push/person'),
-      import('$lib/server/members/language-db'),
-      import('./ring-push'),
-    ])
+    const { ringNotification } = await import('./ring-push')
     await eachPerson(userIds, async (u) => {
-      await pushToPerson(u, ringNotification(call, await memberUiLocale(u)))
+      await ctx.push.toPerson(u, ringNotification(call, await ctx.people.uiLocale(u)))
     })
   },
   async stopped({ callId, userIds }) {
-    const [{ pushToPerson }, { ringTag }] = await Promise.all([import('$lib/server/push/person'), import('./ring-push')])
+    const { ringTag } = await import('./ring-push')
     await eachPerson(userIds, async (u) => {
-      await pushToPerson(u, { clear: ringTag(callId) })
+      await ctx.push.clear(u, { tag: ringTag(callId) })
     })
   },
   /**
@@ -93,20 +104,15 @@ const liveRing: CallRingNotice = {
    * the in-app jingle decides the same in the browser.
    */
   async waiting({ call, userIds }) {
-    const [{ pushToPerson }, { memberUiLocale }, { waitingNotification }, { loadCallWaitingAlertsEnabled }, { presence }] = await Promise.all([
-      import('$lib/server/push/person'),
-      import('$lib/server/members/language-db'),
-      import('./ring-push'),
-      import('$lib/server/settings/notification-settings'),
-      import('$lib/server/presence'),
-    ])
-    const tracker = await presence()
+    const { waitingNotification } = await import('./ring-push')
+    const tracker = await presenceOf(ctx).tracker()
+    const settings = notificationSettingsOf(ctx)
     await eachPerson(userIds, async (u) => {
-      if (!(await loadCallWaitingAlertsEnabled(u)) || tracker.get(u).doNotDisturb) return
-      await pushToPerson(u, waitingNotification(call, u, await memberUiLocale(u)))
+      if (!(await settings.callWaitingAlertsEnabled(u)) || tracker.get(u).doNotDisturb) return
+      await ctx.push.toPerson(u, waitingNotification(call, u, await ctx.people.uiLocale(u)))
     })
   },
-}
+})
 
 async function eachPerson(userIds: string[], send: (userId: string) => Promise<void>): Promise<void> {
   const failed = (await Promise.allSettled(userIds.map(send))).filter((r) => r.status === 'rejected')
@@ -119,11 +125,10 @@ async function eachPerson(userIds: string[], send: (userId: string) => Promise<v
  * on; the panel says so), any other failure stays a failure.
  */
 async function brainCall<T>(fn: () => Promise<T>): Promise<T> {
-  const { isLlmNotConfiguredError } = await import('$lib/server/llm/errors')
   try {
     return await fn()
   } catch (err) {
-    if (isLlmNotConfiguredError(err)) throw new CallsError('unavailable', err instanceof Error ? err.message : String(err))
+    if (isLlmNotConfigured(err)) throw new CallsError('unavailable', err instanceof Error ? err.message : String(err))
     throw err
   }
 }
@@ -134,15 +139,20 @@ async function brainCall<T>(fn: () => Promise<T>): Promise<T> {
  * with its sentence (the service reports it with the call).
  */
 export const CALENDAR_CALL_EVENTS_PORT = 'calendar.call-events'
+/** What Calls asks of Calendar's `calendar.call-events` port (Calendar's own types satisfy it; Calls never imports Calendar). */
+export type CalendarCallEventsPort = {
+  /** Places the call in this person's calendar; a refusal comes back as Calendar's sentence. */
+  place(userId: string, event: CallCalendarEvent): Promise<{ ok: true; eventId: string } | { ok: false; message: string }>
+}
+
 export function calendarOverPort(get: <T>(name: string) => Promise<T>): CallsCalendar {
   return {
     async place(userId, event) {
-      const { KernelError } = await import('$lib/kernel/errors')
-      let port: CalendarCallEvents
+      let port: CalendarCallEventsPort
       try {
-        port = await get<CalendarCallEvents>(CALENDAR_CALL_EVENTS_PORT)
+        port = await get<CalendarCallEventsPort>(CALENDAR_CALL_EVENTS_PORT)
       } catch (err) {
-        if (err instanceof KernelError && err.code === 'port_unavailable') return 'off'
+        if (toolErrorCode(err) === 'port_unavailable') return 'off'
         throw err
       }
       const out = await port.place(userId, event)
@@ -153,56 +163,51 @@ export function calendarOverPort(get: <T>(name: string) => Promise<T>): CallsCal
 }
 
 /** Wish round 12-10: Jev decides per open agenda point (enforced, no current judge). */
-const liveAgendaJudge: CallAgendaJudge = async ({ requestedBy, items }) => {
-  const { decideMany } = await import('$lib/server/decisions/decide')
+const liveAgendaJudge = (ctx: OfficialModuleContext): CallAgendaJudge => async ({ requestedBy, items }) => {
   const { callsAgendaPointDone } = await import('./decision-kinds')
-  const results = await decideMany(callsAgendaPointDone, items.map((input) => ({ input })), { requestedBy, judge: { none: true } })
+  // The batch API is pickMany (calendar's): the points are about the asker's own call, so they are its subject.
+  const results = await decisionsOf(ctx).pickMany(callsAgendaPointDone, items, { requestedBy, subjectUserId: requestedBy })
   return results.map((r) => {
     if (r.outcome !== 'decided') throw new Error(`calls.agenda_point_done: expected a decision, got ${r.outcome}`)
     return r.choice
   })
 }
 
-const liveCallBrain: CallBrain = {
-  answer: (input) => brainCall(() => liveBrain.answer(input)),
-  recap: (input) => brainCall(() => liveBrain.recap(input)),
+const liveCallBrain = (ctx: OfficialModuleContext): CallBrain => {
+  const brain = liveBrain(ctx)
+  return {
+    answer: (input) => brainCall(() => brain.answer(input)),
+    recap: (input) => brainCall(() => brain.recap(input)),
+  }
 }
 
 /** What the composition root hands Calls: its conversation ports, both answered by Messages. */
 export type CallsPorts = { contexts: CallContextPort; log: CallLogPort }
 
-/** This process's Calls service (first call wins; the ports are the composition root's Messages adapters). */
-export function callsService(ports: CallsPorts): Promise<CallsService> {
+/** This process's Calls service (first call wins; the ports are Messages' ports, looked up on every use). */
+export function callsService(ports: CallsPorts, ctx: OfficialModuleContext = callsContext()): Promise<CallsService> {
   servicePromise ??= (async () => {
-    const { appSql, createScopedDrizzle } = await import('$lib/server/db')
-    const { companyMail } = await import('$lib/server/mail')
-    const { normalizeAuthOrigin } = await import('$lib/server/auth')
-    const { env } = await import('$lib/server/env/private-env')
-    const { foundingCompanyName } = await import('$lib/server/overview/sources')
-    const mail = companyMail()
-    const db = createScopedDrizzle(appSql)
+    const db = callsDb(ctx)
     const service = createCallsService({
       store: dbCallsStore(db),
       transcripts: dbTranscriptStore(db),
-      speech: liveSpeech,
-      brain: liveCallBrain,
+      speech: liveSpeech(ctx),
+      brain: liveCallBrain(ctx),
       brainAnswers: dbBrainAnswerStore(db),
       chat: dbChatStore(db),
-      calendar: calendarOverPort((await import('$lib/module-host/ports')).getPort),
+      chatImages: chatImagesOf(ctx),
+      calendar: calendarOverPort(<T,>(name: string) => ctx.ports.get<T>(name)),
       contexts: ports.contexts,
       log: ports.log,
-      directory: await liveDirectory(),
+      directory: liveDirectory(ctx),
       livekit: () => livekitConfig(process.env),
       rooms: liveRoomControl(() => livekitConfig(process.env)),
-      // Guest invitations: company mail like every transactional send (system source: no body in the log).
-      mail: {
-        isConfigured: () => mail.isConfigured(),
-        send: (input) => mail.send({ ...input, source: 'system' }),
-      },
-      origin: () => normalizeAuthOrigin(env.ORIGIN),
-      companyName: () => foundingCompanyName(),
-      ring: liveRing,
-      agendaJudge: liveAgendaJudge,
+      // Guest invitations: company mail like every transactional send (the host sends it as system: no body in the log).
+      mail: mailOf(ctx).company,
+      origin: () => hubServices(ctx).origin(),
+      companyName: () => installOf(ctx).company.name(),
+      ring: liveRing(ctx),
+      agendaJudge: liveAgendaJudge(ctx),
     })
     const sweep = setInterval(() => {
       service.expireRinging().catch((err) => console.error('[calls] ring-timeout sweep failed', err))
@@ -218,11 +223,11 @@ export function callsService(ports: CallsPorts): Promise<CallsService> {
 }
 
 /** This process's hub; the first call starts LISTEN ee_calls. */
-export function callsHub(ports: CallsPorts): Promise<CallsHub> {
+export function callsHub(ports: CallsPorts, ctx: OfficialModuleContext = callsContext()): Promise<CallsHub> {
   hubPromise ??= (async () => {
-    const hub = new CallsHub(await callsService(ports))
-    const { appSql } = await import('$lib/server/db')
-    await appSql.listen(
+    const hub = new CallsHub(await callsService(ports, ctx))
+    const sql = ctx.data.db()
+    await sql.listen(
       CALLS_NOTIFY_CHANNEL,
       (callId) => {
         hub.dispatch(callId).catch((err) => console.error('[calls] dispatch failed', { callId, err }))
@@ -234,7 +239,7 @@ export function callsHub(ports: CallsPorts): Promise<CallsHub> {
     )
     // Chat lines missed while LISTEN was down are not replayed here: the resync's call frames
     // make every open call view read its chat on from its own cursor.
-    await appSql.listen(CALLS_CHAT_NOTIFY_CHANNEL, (payload) => {
+    await sql.listen(CALLS_CHAT_NOTIFY_CHANNEL, (payload) => {
       Promise.resolve()
         .then(() => hub.dispatchChat(chatSeqOf(payload)))
         .catch((err) => console.error('[calls] chat dispatch failed', { payload, err }))
@@ -269,17 +274,20 @@ export function messagesCallsPorts(get: <T>(name: string) => Promise<T>): CallsP
   }
 }
 
-const livePorts = async (): Promise<CallsPorts> => {
-  const { getPort } = await import('$lib/module-host/ports')
-  return messagesCallsPorts(getPort)
-}
-
 /** This process's Calls service, its conversations answered by Messages' ports. */
 export async function liveCallsService(): Promise<CallsService> {
-  return callsService(await livePorts())
+  const ctx = callsContext()
+  return callsService(messagesCallsPorts(<T,>(name: string) => ctx.ports.get<T>(name)), ctx)
 }
 
 /** This process's Calls hub (LISTEN ee_calls). */
 export async function liveCallsHub(): Promise<CallsHub> {
-  return callsHub(await livePorts())
+  const ctx = callsContext()
+  return callsHub(messagesCallsPorts(<T,>(name: string) => ctx.ports.get<T>(name)), ctx)
+}
+
+/** lifecycle.memberRemoved: what Calls keeps of a member who left (db-store.ts forgetCallsMember). */
+export async function liveForgetMember(ctx: OfficialModuleContext, memberId: string): Promise<void> {
+  const { forgetCallsMember } = await import('./db-store')
+  await forgetCallsMember(callsDb(ctx), memberId, directoryOf(ctx).formerMemberLabel())
 }

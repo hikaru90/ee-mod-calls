@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit'
-import type { RequestHandler } from '$lib/module-kit/types'
+import type { RequestHandler } from 'eigen-sdk/official/ui/types'
 import { livekitConfig } from '../../../../livekit'
 import { handleLiveKitWebhook } from '../../../../webhook'
 

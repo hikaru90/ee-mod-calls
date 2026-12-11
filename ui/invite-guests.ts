@@ -1,4 +1,4 @@
-import type { CallDto } from '$lib/calls/wire'
+import type { CallDto } from '../published/wire'
 
 /**
  * Whether "Invite people from outside" shows in a call (wish 698d3cd3: it is

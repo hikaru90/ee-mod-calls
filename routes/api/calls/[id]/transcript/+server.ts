@@ -1,4 +1,4 @@
-import type { RequestHandler } from '$lib/module-kit/types'
+import type { RequestHandler } from 'eigen-sdk/official/ui/types'
 import { callsRoute, signInFirst } from '../../calls-route'
 import { readTranscriptChunk } from '../../transcript-chunk'
 

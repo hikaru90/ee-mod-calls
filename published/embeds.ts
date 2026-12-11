@@ -8,5 +8,8 @@
  */
 export const CALL_BUTTON_EMBED = 'calls.call-button'
 
-/** What the placing page passes: the conversation the button calls in. */
+/**
+ * What the placing page passes: the conversation the button calls in.
+ * Contract: `<ModuleEmbed embed={…} props={{ kind, contextId }} />` → the embed reads `data.kind` / `data.contextId` (joined into `data` once mounted; nothing renders before).
+ */
 export type CallButtonEmbedProps = { kind: 'dm' | 'channel'; contextId: string }

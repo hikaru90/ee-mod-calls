@@ -1,26 +1,33 @@
-// Calls as an official module (plan/phase-module-releases.md §10, §11; plan/video-calls.md): built by
-// scripts/module-build into modules-dist/calls/<version>/ and loaded by the core's module host at boot.
-// Its pages (/calls, /calls/<id>, /calls/<id>/transcript), the guests' page outside the shell
-// (/join/<token>) and its endpoints (/api/calls/**) are routes/; the call UI is ui/. Its tables stay
-// in the core's schema (src/lib/server/db/calls.schema.ts); its approval gate is on the manifest.
-// The shell's call layer (ringing on every page, the Messages call button, the call line) stays in
-// the core ($lib/calls) and talks to it over /api/calls.
-// Ports it gives the core: `calls.scheduler` (Calendar books a call on an event) and `calls.in-call`
-// (the company presence's "In a call"). It uses Messages' `messages.call-contexts` and
-// `messages.call-log` (who may be in a DM/channel call; the call line when it is over).
+// Calls as an official module (plan/phase-module-releases.md §10, §11; plan/video-calls.md; on the
+// SDK: plan/phase-module-repos.md): built by scripts/module-build into modules-dist/calls/<version>/
+// and loaded by the core's module host at boot. Its pages (/calls, /calls/<id>, /calls/<id>/transcript),
+// the guests' page outside the shell (/join/<token>) and its endpoints (/api/calls/**) are routes/; the
+// call UI is ui/. Everything reaches the core through the SDK context, which tools(ctx) and ports(ctx)
+// bind (context.ts) before any request. Its tables live in its own schema mod_calls (schema.ts; adopted
+// from the company schema by the host); its approval gate is on the manifest.
+// The shell's ring layer (ringing on every page, the incoming-call toast, the call feed `calls.live`
+// and this browser's call `calls.presence`) stays in the core ($lib/calls) and reads Calls' published
+// client and wire (published/). Calls provides the call button of a DM/channel header as the embed
+// `calls.call-button` (embeds/call-button), which Messages places.
+// Ports it gives: `calls.scheduler` (Calendar books a call on an event) and `calls.in-call` (the
+// company presence's "In a call"), their types in published/ports.ts. It uses Messages'
+// `messages.call-contexts` and `messages.call-log` (who may be in a DM/channel call; the call line
+// when it is over) and Calendar's `calendar.call-events`, always through ports.
 // LiveKit is reached as before, from the env at use time.
-import type { CallsInCall } from '$lib/ports/calls'
+import { defineOfficialModule, type OfficialModuleContext } from 'eigen-sdk/official'
+import type { CallsInCall } from './published/ports'
+import { bindCallsContext } from './context'
 import { callsManifest } from './manifest'
 import { callsSchedulerPort } from './scheduler-port'
 import { createCallsTools } from './tools'
 
-function ports(): Record<string, unknown> {
+const live = () => import('./live')
+
+function ports(ctx: OfficialModuleContext): Record<string, unknown> {
+  bindCallsContext(ctx)
   const inCall: CallsInCall = {
     async watcher() {
-      const [{ liveCallsHub, liveCallsService }, { InCallWatcher }] = await Promise.all([
-        import('./live'),
-        import('./in-call-watch'),
-      ])
+      const [{ liveCallsHub, liveCallsService }, { InCallWatcher }] = await Promise.all([live(), import('./in-call-watch')])
       const [hub, service] = await Promise.all([liveCallsHub(), liveCallsService()])
       return (onChange) => new InCallWatcher({ hub, service }, onChange)
     },
@@ -28,8 +35,19 @@ function ports(): Record<string, unknown> {
   return { 'calls.scheduler': callsSchedulerPort(), 'calls.in-call': inCall }
 }
 
-export default {
+export default defineOfficialModule({
   manifest: callsManifest,
-  tools: () => createCallsTools({ service: async () => (await import('./live')).liveCallsService() }),
+  tools: (ctx: OfficialModuleContext) => {
+    bindCallsContext(ctx)
+    return createCallsTools({ service: async () => (await live()).liveCallsService() })
+  },
   ports,
-}
+  lifecycle: {
+    // A member left: their own rows in Calls go, as the cascade from "user" took them before (the
+    // contract release drops those FKs). Calls they started and what was said in them stay with
+    // the company (no FK; shown as "Former member"). A failure throws and blocks the removal (SDK).
+    memberRemoved: async (ctx: OfficialModuleContext, { memberId }) => {
+      await (await live()).liveForgetMember(ctx, memberId)
+    },
+  },
+})
