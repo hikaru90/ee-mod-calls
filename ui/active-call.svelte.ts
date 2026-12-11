@@ -12,6 +12,7 @@ import {
   deviceOptions,
   emptyDeviceLists,
   readRemembered,
+  forget,
   remember,
   selectedDevice,
   type DeviceInfo,
@@ -21,6 +22,7 @@ import {
 } from '$lib/calls/devices'
 import { DEFAULT_MEDIA, readMedia, saveMedia, type MediaSettings } from '$lib/calls/media-settings'
 import { m } from '$lib/paraglide/messages.js'
+import { STALE_MICROPHONE_NOTE } from '$lib/voice/microphone'
 import { nextSpeaker } from './layout'
 import { MediaError, type CallRoom, type RoomSignal } from './room'
 
@@ -561,7 +563,20 @@ export class ActiveCall {
     const remembered = readRemembered(env.storage)
     for (const kind of DEVICE_KINDS) {
       const id = remembered[kind]
-      if (!id || !this.#devices[kind].some((d) => d.id === id)) continue
+      if (!id) continue
+      if (!this.#devices[kind].some((d) => d.id === id)) {
+        // Judged only when the browser lists real devices (none listed = no permission yet).
+        // A chosen microphone no longer listed is a stale choice: cleared, and said so.
+        if (kind === 'audioinput' && this.#devices.audioinput.length > 0) {
+          try {
+            forget(env.storage, 'audioinput')
+          } catch (err) {
+            console.error('[calls] clearing the stale microphone choice failed', err)
+          }
+          this.#deviceProblem = STALE_MICROPHONE_NOTE
+        }
+        continue
+      }
       if (kind === 'audiooutput' && !env.canChooseSpeaker) continue
       try {
         await room.switchDevice(kind, id)
