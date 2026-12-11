@@ -1,6 +1,6 @@
-import type { CallDto } from '$lib/calls/wire'
-import { callPath } from '$lib/calls/call-tab'
-import { inTheRoom } from '$lib/calls/waiting'
+import type { CallDto } from './published/wire'
+import { callPath } from './published/call-tab'
+import { inTheRoom } from './published/waiting'
 
 /**
  * Wish bfee466e: a call ringing for someone, on their devices outside the app —

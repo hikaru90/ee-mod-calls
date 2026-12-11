@@ -15,7 +15,7 @@ import type {
   CallTokenDto,
   CallCalendarPlacement,
   CallAgendaPointDto,
-} from '$lib/calls/wire'
+} from './published/wire'
 import {
   brainListening,
   brainOff,
@@ -111,7 +111,7 @@ import {
   type CallsStore,
   type Guest,
 } from './store'
-import { compressChatImage } from '$lib/server/images/chat-image'
+import type { ModuleChatImages } from 'eigen-sdk/official'
 import { MAX_CHUNK_BYTES, MAX_CHUNK_MS, MAX_SEGMENT_TEXT, mergeTurns, type TranscriptSegment, type TranscriptStore } from './transcript'
 
 /**
@@ -152,7 +152,7 @@ export type CallsDeps = {
   /** Company mail (the email module's transactional sending) for guest invitations. */
   mail: CallsMail
   /** The console's public origin (guest links), read at use time. */
-  origin: () => string
+  origin: () => Promise<string>
   companyName: () => Promise<string | null>
   /** Call transcript segments (./transcript.ts). */
   transcripts: TranscriptStore
@@ -173,6 +173,8 @@ export type CallsDeps = {
    * one answer per point, in order (decideMany in the live wiring).
    */
   agendaJudge: CallAgendaJudge
+  /** A pasted image shrunk like a Messages image (the core's compression: chatImagesOf(ctx) in the live wiring). */
+  chatImages: ModuleChatImages
   now?: () => Date
   newId?: () => string
 }
@@ -218,7 +220,7 @@ export type {
   BrainAnswerDto,
   CallGuestDto,
   CallTokenDto,
-} from '$lib/calls/wire'
+} from './published/wire'
 
 /**
  * One chunk of a microphone. `ageMs` (optional, 0 when absent): how long ago
@@ -541,7 +543,7 @@ export function createCallsService(d: CallsDeps) {
     const parsed = parseChatImage(raw)
     let file: ChatImageUpload
     try {
-      const c = await compressChatImage(parsed)
+      const c = await d.chatImages.compress(parsed)
       file = { name: c.name, mime: c.mime ?? parsed.mime, bytes: c.bytes }
     } catch (err) {
       throw new CallsError('invalid', `the image could not be read (${err instanceof Error ? err.message : String(err)})`)
@@ -720,19 +722,22 @@ export function createCallsService(d: CallsDeps) {
   }
 
   /** Invite these guests: their rows (token hashes only), then one email each (when mail is set up). */
-  function inviteInto(
+  async function inviteInto(
     rec: CallRecord,
     host: { id: string; name: string; email: string },
     emails: string[],
-  ): { guests: Guest[]; links: Map<string, string> } {
+  ): Promise<{ guests: Guest[]; links: Map<string, string> }> {
     const at = now()
     const links = new Map<string, string>()
-    const guests: Guest[] = emails.map((email) => {
+    // Read once, and only when a link of our own is made (an external meeting link needs no origin).
+    let origin: string | null = null
+    const guests: Guest[] = []
+    for (const email of emails) {
       const { token, tokenHash } = newGuestToken()
       const id = newId()
-      links.set(id, rec.call.externalUrl ?? guestJoinUrl(d.origin(), token))
-      return { id, callId: rec.call.id, email, tokenHash, invitedBy: host.id, invitedAt: at, displayName: null, revokedAt: null }
-    })
+      links.set(id, rec.call.externalUrl ?? guestJoinUrl((origin ??= await d.origin()), token))
+      guests.push({ id, callId: rec.call.id, email, tokenHash, invitedBy: host.id, invitedAt: at, displayName: null, revokedAt: null })
+    }
     return { guests, links }
   }
 
@@ -1133,7 +1138,7 @@ export function createCallsService(d: CallsDeps) {
       })
       const agendaIn = input.agenda === undefined || input.agenda === null ? [] : parseAgenda(input.agenda)
       const withAgenda = setAgenda(base, agendaIn, newId)
-      const { guests, links } = inviteInto(withAgenda, host, emails)
+      const { guests, links } = await inviteInto(withAgenda, host, emails)
       const rec = addGuests(withAgenda, guests, now())
       const res = await d.store.insert(rec)
       if (!res.ok) throw new Error(`calls: a meeting insert was refused as a context clash (${id})`)
@@ -1170,7 +1175,7 @@ export function createCallsService(d: CallsDeps) {
       const host = await hostOf(userId)
       const timeZone = parseTimeZone(input.timeZone)
       const emails = parseGuestEmails(input.guests).filter((e) => !rec.guests.some((g) => g.email === e && !g.revokedAt))
-      const { guests, links } = inviteInto(rec, host, emails)
+      const { guests, links } = await inviteInto(rec, host, emails)
       if (rec.guests.length + guests.length > 50) throw new CallsError('invalid', 'a meeting has at most 50 guest links')
       const after = guests.length > 0 ? await mutate(id, (r) => addGuests(r, guests, now())) : rec
       const sent = await sendInvitations(after, host, guests, links, timeZone)

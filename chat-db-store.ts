@@ -1,7 +1,7 @@
 import type { CallChatStore, ChatImageInfo, ChatMessage, NewChatMessage } from './chat'
 import { and, asc, count, eq, gt, inArray, sql } from 'drizzle-orm'
-import { callChatImages, callChatMessages } from '$lib/server/db/calls.schema'
-import type { AppDatabase } from '$lib/server/db/context'
+import { callChatImages, callChatMessages } from './schema'
+import type { CallsDb } from './schema'
 
 /**
  * A call's chat in Postgres (call_chat_message, migration 0169). Every line
@@ -21,7 +21,7 @@ export function chatSeqOf(payload: string): number {
   return seq
 }
 
-export function dbChatStore(db: AppDatabase): CallChatStore {
+export function dbChatStore(db: CallsDb): CallChatStore {
   return {
     async add(message: NewChatMessage): Promise<ChatMessage> {
       return db.transaction(async (tx) => {

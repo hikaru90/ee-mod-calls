@@ -1,7 +1,7 @@
 import type { BrainAnswer, BrainAnswerStore } from './brain'
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import { callBrainAnswers, callRecaps } from '$lib/server/db/calls.schema'
-import type { AppDatabase } from '$lib/server/db/context'
+import { callBrainAnswers, callRecaps } from './schema'
+import type { CallsDb } from './schema'
 
 /**
  * The Company Brain's answers in Postgres (call_brain_answer, migration 0159).
@@ -10,7 +10,7 @@ import type { AppDatabase } from '$lib/server/db/context'
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function dbBrainAnswerStore(db: AppDatabase): BrainAnswerStore {
+export function dbBrainAnswerStore(db: CallsDb): BrainAnswerStore {
   return {
     async add(answer) {
       await db.insert(callBrainAnswers).values({ ...answer, sharedAt: null })

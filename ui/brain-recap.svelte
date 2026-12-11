@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { BrainClient } from '$lib/calls/client'
-  import { shownProblemOf } from '$lib/calls/client'
-  import ErrorNotice from '$lib/components/error-notice.svelte'
-  import { m } from '$lib/paraglide/messages.js'
-  import type { ShownError } from '$lib/errors/agent-report'
+  import type { BrainClient } from '../published/client'
+  import { shownProblemOf } from '../published/client'
+  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { m } from './m'
+  import type { ShownError } from 'eigen-sdk/official/ui'
 
   /**
    * After a call, for whoever switched the Company Brain on: an offer, not a

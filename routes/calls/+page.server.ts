@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit'
-import { CALLS_DEPENDENCY } from '$lib/calls/format'
-import type { PageServerLoad } from '$lib/module-kit/types'
+import { CALLS_DEPENDENCY } from '../../ui/format'
+import type { PageServerLoad } from 'eigen-sdk/official/ui/types'
 
 /**
  * /calls (plan/video-calls.md §3): my recent calls (who, when, how long,
@@ -17,8 +17,8 @@ export const load = (async ({ locals, depends, parent }) => {
   depends(CALLS_DEPENDENCY)
   const { liveCallsService } = await import('../../live')
   const { CallsError, livekitConfig } = await import('../../index')
-  const { dbMemberStore } = await import('$lib/server/members/db-store')
-  const { avatarUrl, isAvatarSha } = await import('$lib/profile/profile')
+  const { directoryOf } = await import('eigen-sdk/official')
+  const { callsContext } = await import('../../context')
 
   let notConfigured: string | null = null
   try {
@@ -29,7 +29,7 @@ export const load = (async ({ locals, depends, parent }) => {
   }
 
   const service = await liveCallsService()
-  const [calls, members] = await Promise.all([service.list({ kind: 'user', userId: locals.user.id }), dbMemberStore.listMembers()])
+  const [calls, members] = await Promise.all([service.list({ kind: 'user', userId: locals.user.id }), directoryOf(callsContext()).contacts()])
   return {
     me: locals.user.id,
     notConfigured,
@@ -42,7 +42,7 @@ export const load = (async ({ locals, depends, parent }) => {
       id: m.id,
       name: m.name.trim() || m.email,
       email: m.email,
-      image: isAvatarSha(m.avatarSha256) ? avatarUrl(m.avatarSha256) : null,
+      image: m.image,
     })),
   }
 }) satisfies PageServerLoad

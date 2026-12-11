@@ -1,7 +1,6 @@
 import type { CallsService } from '../../../service'
 import { json } from '@sveltejs/kit'
-import { errorReport, refusalReport } from '$lib/server/errors/report'
-import { emptyReplyReport, findEmptyReplyError } from '$lib/server/llm/empty-reply'
+import { emptyReplyNextSteps, emptyReplySentence, findEmptyReplyError, pageHost, pageRefusal } from 'eigen-sdk/official'
 import { CallsError } from '../../../errors'
 import { callsErrorStatus } from '../../../http'
 
@@ -19,8 +18,15 @@ const sentence = (err: unknown) => (err instanceof Error ? err.message : String(
 function failure(err: unknown, attempted: string, headers?: Record<string, string>): Response {
   // The model wrote nothing usable (cut at its length limit, filtered, empty): say why, in a sentence.
   const empty = findEmptyReplyError(err)
-  if (empty) return json(emptyReplyReport(empty, attempted), { status: 502, headers })
-  const report = errorReport(err, { attempted, plain: sentence })
+  if (empty) {
+    const report = pageHost().errorReport(empty, {
+      attempted,
+      plain: () => emptyReplySentence(empty.emptyCause),
+      nextSteps: emptyReplyNextSteps(empty.emptyCause),
+    })
+    return json(report, { status: 502, headers })
+  }
+  const report = pageHost().errorReport(err, { attempted, plain: sentence })
   if (err instanceof CallsError) {
     return json({ ...report, code: err.code }, { status: callsErrorStatus(err), headers })
   }
@@ -29,7 +35,7 @@ function failure(err: unknown, attempted: string, headers?: Record<string, strin
 
 /** 401 for a signed-out request to a member route. */
 export function signInFirst(attempted: string): Response {
-  return json(refusalReport('sign in first', { attempted }), { status: 401 })
+  return json(pageRefusal('sign in first', { attempted }), { status: 401 })
 }
 
 export async function callsRoute(

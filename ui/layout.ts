@@ -1,4 +1,4 @@
-import { tilesOf, type CallParticipant, type CallTile } from '$lib/calls/call-state'
+import { tilesOf, type CallParticipant, type CallTile } from './call-state'
 
 /**
  * How the call uses its space (Contribute round 4: "make it dynamic and use

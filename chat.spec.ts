@@ -8,9 +8,9 @@ import {
   type ChatMessage,
 } from './chat'
 import { CallsError } from './errors'
-import { compressChatImage, MAX_CHAT_IMAGE_UPLOAD_BYTES } from '$lib/server/images/chat-image'
+import { MAX_CHAT_IMAGE_UPLOAD_BYTES } from 'eigen-sdk/official'
 import { guestIdentity } from './state'
-import { fixture } from './test-fixtures'
+import { fakeCompressImage, fixture } from './test-fixtures'
 import { mergeTurns, type TranscriptSegment } from './transcript'
 
 /**
@@ -271,7 +271,7 @@ describe('pasting an image in the chat (wish 4fbf9991)', () => {
   it('a member posts an image line; everyone who reads the chat sees and opens it', async () => {
     const { f, id } = await liveDm()
     const line = await f.service.postChatImage('ann', id, png)
-    const stored = await compressChatImage(png)
+    const stored = await fakeCompressImage(png)
     expect(line).toMatchObject({
       authorId: 'ann',
       body: '',
@@ -309,7 +309,7 @@ describe('pasting an image in the chat (wish 4fbf9991)', () => {
   it('a guest in the room pastes one too and opens images through their link', async () => {
     const { f, id, token } = await meetingWithGuest()
     const line = await f.service.guestPostChatImage(token, png)
-    const stored = await compressChatImage(png)
+    const stored = await fakeCompressImage(png)
     expect(line).toMatchObject({
       authorKind: 'guest',
       authorName: 'Kim Kunde',

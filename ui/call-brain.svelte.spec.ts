@@ -7,8 +7,8 @@ import {
   type BrainClient,
   type CallBrainDto,
   type CallDto,
-} from '$lib/calls/client'
-import { FakeMediaRecorder, installVoiceDoubles } from '$lib/test/voice-doubles'
+} from '../published/client'
+import { FakeMediaRecorder, installVoiceDoubles } from 'eigen-sdk/official/ui/test-doubles'
 import { ActiveCall } from './active-call.svelte'
 import BrainRecap from './brain-recap.svelte'
 import { CallBrain } from './call-brain.svelte'

@@ -7,6 +7,53 @@ import { livekitConfig, type RoomControl } from './livekit'
 import { MemoryCallsDirectory, MemoryCallsStore } from './memory-store'
 import { createCallsService, type CallCalendarEvent, type CallsDeps, type CallSpeech } from './service'
 import { MemoryTranscriptStore } from './transcript'
+import { error } from '@sveltejs/kit'
+import type { ModuleSpeech } from 'eigen-sdk/official'
+import { bindTestPageActions, bindTestPageHost } from 'eigen-sdk/official/test-kernel'
+import { _chunkDeps } from './routes/api/calls/transcript-chunk'
+
+/**
+ * The chat image compression in specs (the core's sharp step is the core's to test): a compressible
+ * image comes back as a WebP of its own, so a spec sees that what is stored is what compression gave.
+ */
+export async function fakeCompressImage(file: { name: string; mime: string | null; bytes: Uint8Array }) {
+  if (file.mime === null || !/^image\/(png|jpe?g|webp|avif)$/i.test(file.mime)) return file
+  return { name: file.name.replace(/\.[^.]+$/, '') + '.webp', mime: 'image/webp', bytes: file.bytes.slice().reverse() }
+}
+
+/**
+ * The page host and page actions a route spec runs against (the SDK's test doubles: the one error
+ * shape, the sign-in refusal), and the core's audio upload rules for a transcript chunk, as a double:
+ * the raw-body path of the core's readAudioUpload (empty, too large, an unsupported type are a 400)
+ * and its MIME → format table.
+ */
+export function bindCallsTestHosts(): void {
+  bindTestPageHost()
+  bindTestPageActions()
+  _chunkDeps.speech = () => testSpeech
+}
+
+const TEST_AUDIO_FORMATS: Record<string, string> = {
+  'audio/webm': 'webm', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3',
+  'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/flac': 'flac',
+}
+const testFormat = (mime: string) => TEST_AUDIO_FORMATS[mime.trim().toLowerCase().split(';')[0]?.trim() ?? ''] ?? null
+
+export const testSpeech: ModuleSpeech = {
+  async readAudioUpload(request, maxBytes) {
+    const mimeType = (request.headers.get('content-type') ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? ''
+    const bytes = new Uint8Array(await request.arrayBuffer())
+    if (bytes.length === 0) error(400, 'audio file is empty')
+    if (bytes.length > maxBytes) error(400, `audio file exceeds ${maxBytes} bytes`)
+    if (!testFormat(mimeType)) error(400, `unsupported audio type: ${mimeType || 'unknown'}`)
+    return { bytes, mimeType }
+  },
+  formatFromMime: testFormat,
+  limits: { maxAudioBytes: 10 * 1024 * 1024, clipMaxSeconds: 300, clipMaxAudioBytes: 8 * 1024 * 1024 },
+  transcribe: async () => {
+    throw new Error('official test kernel: this spec gave no speech to text')
+  },
+}
 
 export const TEST_LIVEKIT_ENV = {
   LIVEKIT_URL: 'wss://rtc.os.example.test',
@@ -124,7 +171,7 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     livekit: () => livekitConfig(env),
     rooms,
     mail,
-    origin: () => 'https://os.example.test',
+    origin: async () => 'https://os.example.test',
     companyName: async () => 'Example Co',
     transcripts,
     speech: async (input) => {
@@ -168,6 +215,7 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
       agenda.asked.push(items)
       return items.map((i) => (agenda.done.has(i.point) ? 'done' : 'not_done'))
     },
+    chatImages: { compress: fakeCompressImage },
     now: clock.now,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
   }

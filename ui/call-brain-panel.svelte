@@ -4,11 +4,11 @@
   import Send from '@lucide/svelte/icons/send'
   import Share2 from '@lucide/svelte/icons/share-2'
   import X from '@lucide/svelte/icons/x'
-  import ErrorNotice from '$lib/components/error-notice.svelte'
-  import { m } from '$lib/paraglide/messages.js'
-  import { enterSends } from '$lib/components/keys/enter-sends'
-  import { dictateInto } from '$lib/voice/dictation-insert'
-  import VoiceDictation from '$lib/voice/voice-dictation.svelte'
+  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { m } from './m'
+  import { enterSends } from 'eigen-sdk/official/ui'
+  import { dictateInto } from 'eigen-sdk/official/ui'
+  import { VoiceDictation } from 'eigen-sdk/official/ui'
 
   /**
    * The call's Company Brain panel (modules/calls/brain.ts). Off until

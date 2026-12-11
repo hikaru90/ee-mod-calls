@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { load } from './+page.server'
-  import { guestAgendaClient, guestCallsClient, guestChatClient, type LiveCallClient } from '$lib/calls/client'
-  import type { PageProps } from '$lib/module-kit/types'
-  import { m } from '$lib/paraglide/messages.js'
-  import { docTitle } from '$lib/shell/title'
+  import { guestAgendaClient, guestCallsClient, guestChatClient, type LiveCallClient } from '../../../published/client'
+  import type { PageProps } from 'eigen-sdk/official/ui/types'
+  import { m } from '../../../ui/m'
+  import { docTitle } from 'eigen-sdk/official/ui'
   import { TRANSCRIPT_CHUNK_MS } from '../../../transcript'
   import { browserActiveCall, type ActiveCall } from '../../../ui/active-call.svelte'
   import { CallChat } from '../../../ui/call-chat.svelte'

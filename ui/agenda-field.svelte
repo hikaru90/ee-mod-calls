@@ -3,7 +3,7 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up'
   import Plus from '@lucide/svelte/icons/plus'
   import X from '@lucide/svelte/icons/x'
-  import { m } from '$lib/paraglide/messages.js'
+  import { m } from './m'
   import { moveRow, newRow, type AgendaRow } from './agenda-view'
 
   /**

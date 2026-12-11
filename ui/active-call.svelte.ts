@@ -5,8 +5,8 @@ import {
   type CallParticipant,
   type CallViewState,
   type Device,
-} from '$lib/calls/call-state'
-import { problemOf, type CallDto, type CallsClient } from '$lib/calls/client'
+} from './call-state'
+import { problemOf, type CallDto, type CallsClient } from '../published/client'
 import {
   DEVICE_KINDS,
   deviceOptions,
@@ -19,10 +19,10 @@ import {
   type DeviceKind,
   type DeviceLists,
   type DeviceStorage,
-} from '$lib/calls/devices'
-import { DEFAULT_MEDIA, readMedia, saveMedia, type MediaSettings } from '$lib/calls/media-settings'
-import { m } from '$lib/paraglide/messages.js'
-import { STALE_MICROPHONE_NOTE } from '$lib/voice/microphone'
+} from '../published/devices'
+import { DEFAULT_MEDIA, readMedia, saveMedia, type MediaSettings } from './media-settings'
+import { m } from './m'
+import { STALE_MICROPHONE_NOTE } from 'eigen-sdk/official/ui'
 import { nextSpeaker } from './layout'
 import { MediaError, type CallRoom, type RoomSignal } from './room'
 

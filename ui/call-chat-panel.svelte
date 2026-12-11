@@ -3,11 +3,11 @@
   import Send from '@lucide/svelte/icons/send'
   import X from '@lucide/svelte/icons/x'
   import { onDestroy, onMount, tick } from 'svelte'
-  import ErrorNotice from '$lib/components/error-notice.svelte'
-  import { m } from '$lib/paraglide/messages.js'
-  import { enterSends } from '$lib/components/keys/enter-sends'
-  import { dictateInto } from '$lib/voice/dictation-insert'
-  import VoiceDictation from '$lib/voice/voice-dictation.svelte'
+  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { m } from './m'
+  import { enterSends } from 'eigen-sdk/official/ui'
+  import { dictateInto } from 'eigen-sdk/official/ui'
+  import { VoiceDictation } from 'eigen-sdk/official/ui'
 
   /**
    * The call's chat panel (proposal bb05b451): what the people in the call —

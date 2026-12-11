@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { fixture } from '../../../test-fixtures'
+import { bindCallsTestHosts, fixture } from '../../../test-fixtures'
 import * as brainRoute from './[id]/brain/+server'
 import * as shareRoute from './[id]/brain/answers/[answerId]/share/+server'
 import * as askRoute from './[id]/brain/ask/+server'
 import * as recapRoute from './[id]/brain/recap/+server'
+
+// The page host and actions (the one error shape) and the audio upload rules these routes run against.
+bindCallsTestHosts()
 
 /** The Company Brain over HTTP (members only — there are no guest routes). One in-memory service. */
 function wire() {

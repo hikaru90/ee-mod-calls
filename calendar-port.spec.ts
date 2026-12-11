@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { KernelError } from '$lib/kernel/errors'
+import { TestToolError } from 'eigen-sdk/official/test-kernel'
 import { calendarOverPort } from './live'
 
 /** Calls ↔ Calendar (wish 1f63200c): the `calendar.call-events` port as Calls reaches it. */
@@ -13,7 +13,7 @@ describe('placing a call in the calendar over the port', () => {
 
   it('Calendar not installed or switched off: off', async () => {
     const cal = calendarOverPort(async () => {
-      throw new KernelError('port_unavailable', 'Port calendar.call-events is not available')
+      throw new TestToolError('port_unavailable', 'Port calendar.call-events is not available')
     })
     expect(await cal.place('ann', event)).toBe('off')
   })

@@ -1,4 +1,4 @@
-import type { CallsScheduler } from '$lib/ports/calls'
+import type { CallsScheduler } from './published/ports'
 
 /**
  * The `calls.scheduler` port Calls gives Calendar (plan/calendar.md K3, plan/phase-module-releases.md

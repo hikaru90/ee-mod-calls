@@ -1,8 +1,8 @@
 import type { ActiveCall } from './active-call.svelte'
-import { problemOf, shownProblemOf, type LiveCallClient } from '$lib/calls/client'
-import type { ShownError } from '$lib/errors/agent-report'
-import { m } from '$lib/paraglide/messages.js'
-import { clipHasSpeechLevelSound, decodeClip } from '$lib/voice/clip-speech'
+import { problemOf, shownProblemOf, type LiveCallClient } from '../published/client'
+import type { ShownError } from 'eigen-sdk/official/ui'
+import { m } from './m'
+import { clipHasSpeechLevelSound, decodeClip } from 'eigen-sdk/official/ui'
 
 /**
  * Call transcripts, my side (direction agreed 2026-11-19, option A): this

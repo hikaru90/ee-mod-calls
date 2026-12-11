@@ -1,4 +1,4 @@
-import { chatImageTooLargeMessage, MAX_CHAT_IMAGE_UPLOAD_BYTES } from '$lib/server/images/chat-image'
+import { chatImageTooLargeMessage, MAX_CHAT_IMAGE_UPLOAD_BYTES } from 'eigen-sdk/official'
 import type { TranscriptTurn } from './transcript'
 import { CallsError } from './errors'
 

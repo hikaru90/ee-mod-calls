@@ -8,15 +8,15 @@ import {
   type Participant,
   type RemoteTrack,
 } from 'livekit-client'
-import type { CallParticipant, Device, EndReason, MediaFailure } from '$lib/calls/call-state'
+import type { CallParticipant, Device, EndReason, MediaFailure } from './call-state'
 import {
   audioCaptureOf,
   videoCaptureOf,
   videoEncodingOf,
   type MediaSettings,
   type VideoQuality,
-} from '$lib/calls/media-settings'
-import { micLevelFromSamples } from '$lib/voice/voice-message'
+} from './media-settings'
+import { micLevelFromSamples } from 'eigen-sdk/official/ui'
 import { GUEST_ATTRIBUTE, GUEST_ROLE } from '../guest-attribute'
 import { MediaError, type CallRoom, type RoomSignal } from './room'
 

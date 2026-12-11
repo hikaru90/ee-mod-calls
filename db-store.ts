@@ -1,7 +1,7 @@
 import type { BrainListen, Call, CallContextKind, CallRecord, CallsStore, Guest, InsertResult, Participant, SharedBrainAnswer } from './store'
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, sql, type SQL } from 'drizzle-orm'
-import { callBrainAnswers, callBrainListens, callGuests, callParticipants, calls } from '$lib/server/db/calls.schema'
-import type { AppDatabase } from '$lib/server/db/context'
+import { callBrainAnswers, callBrainListens, callChatMessages, callGuests, callParticipants, calls, callTranscriptSegments } from './schema'
+import type { CallsDb } from './schema'
 import { sameRecord } from './state'
 
 /** Postgres channel every app process LISTENs on; the payload is the call id. */
@@ -10,8 +10,8 @@ export const CALLS_NOTIFY_CHANNEL = 'ee_calls'
 /** The partial unique index: one live call per DM/channel (drizzle/0122_calls.sql). */
 export const LIVE_CONTEXT_INDEX = 'call_live_context_idx'
 
-type Tx = Parameters<Parameters<AppDatabase['transaction']>[0]>[0]
-type Db = Tx | AppDatabase
+type Tx = Parameters<Parameters<CallsDb['transaction']>[0]>[0]
+type Db = Tx | CallsDb
 
 const LIVE = ['scheduled', 'ringing', 'active'] as const
 
@@ -75,7 +75,7 @@ async function notify(tx: Db, callId: string) {
   await tx.execute(sql`select pg_notify(${CALLS_NOTIFY_CHANNEL}, ${callId})`)
 }
 
-export function dbCallsStore(db: AppDatabase): CallsStore {
+export function dbCallsStore(db: CallsDb): CallsStore {
   return {
     async insert(rec): Promise<InsertResult> {
       try {
@@ -172,4 +172,15 @@ export function dbCallsStore(db: AppDatabase): CallsStore {
       })
     },
   }
+}
+
+/**
+ * lifecycle.memberRemoved (wish f3bd0f54, GDPR): the stored display copies of a removed member's name
+ * in Calls — call chat authors, transcript speakers — read `label` ("Former member") from now on. Moved
+ * here from the core's members scrub (src/lib/server/members/scrub.ts), which can no longer reach the
+ * module's tables. Calls they were in stay with the company, as before (no foreign key, no delete).
+ */
+export async function forgetCallsMember(db: CallsDb, memberId: string, label: string): Promise<void> {
+  await db.update(callChatMessages).set({ authorName: label }).where(eq(callChatMessages.authorId, memberId))
+  await db.update(callTranscriptSegments).set({ speakerName: label }).where(eq(callTranscriptSegments.speakerId, memberId))
 }

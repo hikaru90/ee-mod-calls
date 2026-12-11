@@ -1,13 +1,13 @@
 <script lang="ts">
   import Copy from '@lucide/svelte/icons/copy'
-  import type { CallDto, CallsClient, ScheduleResult } from '$lib/calls/client'
-  import { shownProblemOf } from '$lib/calls/client'
-  import ErrorNotice from '$lib/components/error-notice.svelte'
-  import { Button } from '$lib/components/ui/button'
-  import { Input } from '$lib/components/ui/input'
-  import { Label } from '$lib/components/ui/label'
-  import type { ShownError } from '$lib/errors/agent-report'
-  import { m } from '$lib/paraglide/messages.js'
+  import type { CallDto, CallsClient, ScheduleResult } from '../published/client'
+  import { shownProblemOf } from '../published/client'
+  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { Button } from 'eigen-sdk/official/ui'
+  import { Input } from 'eigen-sdk/official/ui'
+  import { Label } from 'eigen-sdk/official/ui'
+  import type { ShownError } from 'eigen-sdk/official/ui'
+  import { m } from './m'
 
   /**
    * The host's view of a meeting's guests (proposal 844bab56): who was
