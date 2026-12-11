@@ -309,14 +309,15 @@ describe('pasting an image in the chat (wish 4fbf9991)', () => {
   it('a guest in the room pastes one too and opens images through their link', async () => {
     const { f, id, token } = await meetingWithGuest()
     const line = await f.service.guestPostChatImage(token, png)
+    const stored = await compressChatImage(png)
     expect(line).toMatchObject({
       authorKind: 'guest',
       authorName: 'Kim Kunde',
-      image: { mime: 'image/png' },
+      image: { mime: stored.mime },
     })
     expect(await f.service.guestChatImage(token, line.image!.id)).toEqual({
-      mime: 'image/png',
-      bytes: png.bytes,
+      mime: stored.mime,
+      bytes: stored.bytes,
     })
     expect((await f.service.chat('ann', id)).messages.map((m) => m.image?.id)).toEqual([
       line.image!.id,
