@@ -73,6 +73,14 @@ const live: CallDto = {
   endedAt: null,
   ringUntil: '2026-11-11T09:00:45.000Z',
   participants: [],
+  scheduledStart: null,
+  scheduledEnd: null,
+  closesAt: null,
+  externalUrl: null,
+  transcriptionOff: null,
+  guests: [],
+  brain: { listening: false, by: null, byName: null, since: null, turnedOnBy: [], shared: [] },
+  agenda: [],
 }
 
 describe('call-button.svelte', () => {

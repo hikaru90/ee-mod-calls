@@ -10,6 +10,7 @@ const line = (seq: number, authorId: string, body: string): CallChatMessageDto =
   authorName: authorId.toUpperCase(),
   body,
   createdAt: new Date(Date.UTC(2026, 10, 23, 10, 0, seq)).toISOString(),
+  image: null,
 })
 
 /** A chat server faked in memory: the lines, paged like the real one (page size 2 here). */
@@ -26,6 +27,12 @@ function fakeServer(initial: CallChatMessageDto[] = []) {
       const m = line((lines.at(-1)?.seq ?? 0) + 1, 'me', body.trim())
       lines.push(m)
       return m
+    },
+    async postChatImage() {
+      throw new Error('this fake chat takes no images')
+    },
+    imageUrl(_id, imageId) {
+      return `/images/${imageId}`
     },
   }
   return { lines, reads, client }
@@ -115,6 +122,12 @@ describe('CallChat (the chat of the call I am in)', () => {
         })
       },
       postChat: async () => {
+        throw new Error('unused')
+      },
+      postChatImage: async () => {
+        throw new Error('unused')
+      },
+      imageUrl: () => {
         throw new Error('unused')
       },
     })

@@ -68,6 +68,7 @@ function mount(opts: { chat?: ChatClient; member?: boolean; canShareScreen?: boo
     get: vi.fn(async () => call),
     transcribe: vi.fn(async () => null),
     setTranscription: vi.fn(async () => call),
+    setCallTranscription: vi.fn(async () => call),
   }
   const env = fakeEnv(
     opts.canShareScreen === undefined ? {} : { canShareScreen: opts.canShareScreen },
@@ -99,6 +100,7 @@ function mount(opts: { chat?: ChatClient; member?: boolean; canShareScreen?: boo
           myBrainAnswers: vi.fn(async () => []),
           shareBrainAnswer: vi.fn(async () => call),
           brainRecap: vi.fn(async () => ''),
+          transcriptSummary: vi.fn(async () => ''),
         },
       })
     : null

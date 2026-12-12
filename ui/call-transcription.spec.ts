@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { CallDto } from '../published/client'
+import type { CallDto, LiveCallClient } from '../published/client'
 import { CallRequestError } from '../published/client'
 import { ActiveCall } from './active-call.svelte'
 import { CallTranscription, type ChunkRecorder } from './call-transcription.svelte'
@@ -43,7 +43,7 @@ const callWith = (opts: { meOn?: boolean; benOn?: boolean; benIn?: boolean } = {
   })
 
 function setup(
-  opts: { call?: CallDto; speech?: (clip: Blob) => boolean; transcribe?: () => Promise<null> } = {},
+  opts: { call?: CallDto; speech?: (clip: Blob) => boolean; transcribe?: LiveCallClient['transcribe'] } = {},
 ) {
   const room = new FakeRoom()
   const call = opts.call ?? callWith()
@@ -83,7 +83,7 @@ function setup(
     token: vi.fn(async () => fakeToken),
     hangup: vi.fn(async () => ({ ...call, state: 'ended' as const })),
     get: vi.fn(async () => call),
-    transcribe: vi.fn(opts.transcribe ?? (async () => null)),
+    transcribe: vi.fn<LiveCallClient['transcribe']>(opts.transcribe ?? (async () => null)),
     setTranscription: vi.fn(async (_id: string, on: boolean) => ({
       ...call,
       participants: call.participants.map((p) =>

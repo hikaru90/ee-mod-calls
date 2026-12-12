@@ -120,6 +120,7 @@ function setup(
           },
         }),
     ),
+    transcriptSummary: vi.fn(async () => ''),
     brainRecap: vi.fn(async () => 'Entschieden: Angebot geht morgen raus.'),
     ...opts.brainClient,
   }

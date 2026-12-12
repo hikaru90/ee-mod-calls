@@ -210,6 +210,7 @@ describe('chat turns for the Brain (pure)', () => {
     authorName: authorId.toUpperCase(),
     body,
     createdAt: new Date(s * 1000),
+    imageId: null,
   })
   const seg = (seq: number, speakerId: string, startS: number, endS: number, text: string): TranscriptSegment => ({
     seq,

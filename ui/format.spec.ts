@@ -149,9 +149,17 @@ const base: CallDto = {
   endedAt: '2026-11-11T09:04:05.000Z',
   ringUntil: '2026-11-11T09:00:45.000Z',
   participants: [
-    { userId: 'ann', name: 'Ann Example', response: 'accepted', joinedAt: '2026-11-11T09:00:01.000Z', leftAt: '2026-11-11T09:04:05.000Z', inRoom: false },
-    { userId: 'ben', name: 'Ben Example', response: 'accepted', joinedAt: '2026-11-11T09:00:05.000Z', leftAt: '2026-11-11T09:04:05.000Z', inRoom: false },
+    { userId: 'ann', name: 'Ann Example', guest: false, response: 'accepted', joinedAt: '2026-11-11T09:00:01.000Z', leftAt: '2026-11-11T09:04:05.000Z', inRoom: false, transcribing: false },
+    { userId: 'ben', name: 'Ben Example', guest: false, response: 'accepted', joinedAt: '2026-11-11T09:00:05.000Z', leftAt: '2026-11-11T09:04:05.000Z', inRoom: false, transcribing: false },
   ],
+  scheduledStart: null,
+  scheduledEnd: null,
+  closesAt: null,
+  externalUrl: null,
+  transcriptionOff: null,
+  guests: [],
+  brain: { listening: false, by: null, byName: null, since: null, turnedOnBy: [], shared: [] },
+  agenda: [],
 }
 
 describe('historyOf (the calls page, as one person sees a call)', () => {
@@ -176,7 +184,7 @@ describe('historyOf (the calls page, as one person sees a call)', () => {
     const channel: CallDto = {
       ...base,
       contextKind: 'channel',
-      participants: [...base.participants, { userId: 'cat', name: 'Cat', response: 'none', joinedAt: null, leftAt: null, inRoom: false }],
+      participants: [...base.participants, { userId: 'cat', name: 'Cat', guest: false, response: 'none', joinedAt: null, leftAt: null, inRoom: false, transcribing: false }],
     }
     expect(historyOf(channel, 'cat')).toMatchObject({ outcome: 'Missed', tone: 'missed' })
     const said = { ...channel, participants: channel.participants.map((p) => (p.userId === 'cat' ? { ...p, response: 'declined' as const } : p)) }

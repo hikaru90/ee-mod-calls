@@ -3,7 +3,7 @@ import { TestToolError } from 'eigen-sdk/official/test-kernel'
 import { calendarOverPort } from './live'
 
 /** Calls ↔ Calendar (wish 1f63200c): the `calendar.call-events` port as Calls reaches it. */
-const event = { callId: 'c1', title: 'Sync', startsAt: new Date(0), endsAt: new Date(60_000), timeZone: 'UTC', memberIds: [] }
+const event = { callId: 'c1', title: 'Sync', startsAt: new Date(0), endsAt: new Date(60_000), timeZone: 'UTC', memberIds: [], notes: null }
 
 describe('placing a call in the calendar over the port', () => {
   it('placed', async () => {

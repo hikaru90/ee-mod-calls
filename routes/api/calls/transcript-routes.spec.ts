@@ -46,7 +46,7 @@ const json = (b: unknown) =>
   })
 
 /** The status of a handler that may throw SvelteKit's error() (an HttpError with .status). */
-async function statusOf(run: () => Promise<Response>): Promise<number> {
+async function statusOf(run: () => Response | Promise<Response>): Promise<number> {
   try {
     return (await run()).status
   } catch (err) {

@@ -17,6 +17,7 @@ const view = (over: Partial<GuestPageView> = {}): GuestPageView => ({
   scheduledStart: '2026-11-18T10:00:00.000Z',
   scheduledEnd: '2026-11-18T11:00:00.000Z',
   opensAt: '2026-11-18T09:45:00.000Z',
+  onNow: false,
   closesAt: '2026-11-18T11:15:00.000Z',
   name: null,
   identity: 'guest:g1',
@@ -53,7 +54,7 @@ function mount(props: { view: GuestPageView | null; media?: 'ok' | 'denied' }) {
     vi.spyOn(s, 'getTracks').mockReturnValue([{ stop, kind: 'video', enabled: true } as unknown as MediaStreamTrack])
     return s
   })
-  const transcription = { setTranscription: vi.fn(async () => guestCall()), transcribe: vi.fn(async () => null) }
+  const transcription = { setTranscription: vi.fn(async () => guestCall()), setCallTranscription: vi.fn(async () => guestCall()), transcribe: vi.fn(async () => null) }
   const makeTranscription = vi.fn(
     (active: ActiveCall, me: string) =>
       new CallTranscription({

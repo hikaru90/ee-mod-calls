@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
-import { page } from 'vitest/browser'
+import { locators, page, type Locator } from 'vitest/browser'
 import { CallRequestError, type CallDto, type CallTokenDto } from '../published/client'
 import { DEVICES_KEY } from '../published/devices'
 import { MEDIA_KEY } from './media-settings'
@@ -8,6 +8,18 @@ import { ActiveCall, type CallEnv } from './active-call.svelte'
 import { CallTranscription } from './call-transcription.svelte'
 import CallView from './call-view.svelte'
 import { FakeRoom, fakeCall, fakeEnv, fakeToken, memoryStorage, remotePerson } from './fake-room'
+
+// A CSS selector inside a locator (vitest's documented locators.extend; Locator has no public .locator()).
+declare module 'vitest/browser' {
+  interface LocatorSelectors {
+    getByCSS(css: string): Locator
+  }
+}
+locators.extend({
+  getByCSS(css: string) {
+    return `css=${css}`
+  },
+})
 
 /** The live call as the call page holds it, over a fake room (no server). */
 function liveCall(
@@ -57,7 +69,7 @@ const connected = () =>
 const tile = (identity: string, kind = 'camera') =>
   page
     .getByTestId('call-grid')
-    .locator(`[data-testid="call-tile"][data-identity="${identity}"][data-kind="${kind}"]`)
+    .getByCSS(`[data-testid="call-tile"][data-identity="${identity}"][data-kind="${kind}"]`)
 
 describe('call-view.svelte', () => {
   it('accepts when I have not, fetches a token, joins the room, turns mic + camera on', async () => {
@@ -465,6 +477,7 @@ describe('call-view.svelte: transcription indicator and my switch', () => {
           p.userId === 'ann' ? { ...p, transcribing: on } : p,
         ),
       })),
+      setCallTranscription: vi.fn(async () => call),
     }
     const active = new ActiveCall({ client, createRoom: async () => room, env: () => env })
     const recorded: MediaStreamTrack[] = []
