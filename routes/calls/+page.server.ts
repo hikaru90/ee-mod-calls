@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit'
 import { CALLS_DEPENDENCY } from '../../ui/format'
 import type { PageServerLoad } from 'eigen-sdk/official/ui/types'
+import { callPeople } from '../../people'
 
 /**
  * /calls (plan/video-calls.md §3): my recent calls (who, when, how long,
@@ -17,7 +18,7 @@ export const load = (async ({ locals, depends, parent }) => {
   depends(CALLS_DEPENDENCY)
   const { liveCallsService } = await import('../../live')
   const { CallsError, livekitConfig } = await import('../../index')
-  const { directoryOf } = await import('eigen-sdk/official')
+  const { directoryOf, privacyOf } = await import('eigen-sdk/official')
   const { callsContext } = await import('../../context')
 
   let notConfigured: string | null = null
@@ -29,7 +30,12 @@ export const load = (async ({ locals, depends, parent }) => {
   }
 
   const service = await liveCallsService()
-  const [calls, members] = await Promise.all([service.list({ kind: 'user', userId: locals.user.id }), directoryOf(callsContext()).members()])
+  const ctx = callsContext()
+  const [calls, members, privacy] = await Promise.all([
+    service.list({ kind: 'user', userId: locals.user.id }),
+    directoryOf(ctx).members(),
+    privacyOf(ctx).forViewer(locals.user.id),
+  ])
   return {
     me: locals.user.id,
     notConfigured,
@@ -38,11 +44,6 @@ export const load = (async ({ locals, depends, parent }) => {
     transcripts: await service.transcriptCounts(locals.user.id, calls),
     /** Per call I may summarize (I switched the Company Brain on): my kept summary, or null — "Make summary". */
     summaries: await service.recapsForList(locals.user.id, calls),
-    people: members.map((m) => ({
-      id: m.id,
-      name: m.name.trim() || m.email,
-      email: m.email,
-      image: m.image,
-    })),
+    people: callPeople(members, privacy),
   }
 }) satisfies PageServerLoad

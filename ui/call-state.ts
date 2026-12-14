@@ -145,6 +145,22 @@ export type CallTile = {
   stream: MediaStream | null
 }
 
+/**
+ * My own tile by the name the server shows me (the call's participant row): LiveKit carries the name
+ * everyone else in the room is shown, which privacy mode masks for a hidden person — never from
+ * themself. Everyone else's name stays LiveKit's.
+ */
+export function withOwnName(
+  participants: readonly CallParticipant[],
+  call: { participants: readonly { userId: string; name: string }[] } | null,
+): CallParticipant[] {
+  return participants.map((p) => {
+    if (!p.isLocal) return p
+    const mine = call?.participants.find((x) => x.userId === p.identity)
+    return mine && mine.name !== p.name ? { ...p, name: mine.name } : p
+  })
+}
+
 /** The grid: screen shares first, then you, then everyone else by name. */
 export function tilesOf(participants: readonly CallParticipant[]): CallTile[] {
   const people = [...participants].sort(

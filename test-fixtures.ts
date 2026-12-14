@@ -8,7 +8,7 @@ import { MemoryCallsDirectory, MemoryCallsStore } from './memory-store'
 import { createCallsService, type CallCalendarEvent, type CallsDeps, type CallSpeech } from './service'
 import { MemoryTranscriptStore } from './transcript'
 import { error } from '@sveltejs/kit'
-import type { ModuleSpeech } from 'eigen-sdk/official'
+import type { ModulePrivacyView, ModuleSpeech } from 'eigen-sdk/official'
 import { bindTestPageActions, bindTestPageHost } from 'eigen-sdk/official/test-kernel'
 import { _chunkDeps } from './routes/api/calls/transcript-chunk'
 
@@ -53,6 +53,38 @@ export const testSpeech: ModuleSpeech = {
   transcribe: async () => {
     throw new Error('official test kernel: this spec gave no speech to text')
   },
+}
+
+/**
+ * Privacy mode as the core rules it ($lib/server/privacy/rule.ts privacyView), for specs: off, every
+ * helper returns its input; on, every listed member not on `shown` is hidden from everyone but
+ * themself, and no email is shown.
+ */
+export function testPrivacyView(setting: { on: boolean; shown: ReadonlySet<string> }, memberIds: readonly string[], viewerId: string | null): ModulePrivacyView {
+  if (!setting.on) {
+    return {
+      on: false,
+      isHidden: () => false,
+      presentPeople: (list) => list.map((p) => ({ ...p })),
+      visiblePeople: (list) => [...list],
+      displayName: (p) => p.name || p.email || '',
+      maskNames: (names) => new Map(names),
+      imageOf: (_id, image) => image,
+      maskPerson: (p) => p,
+    }
+  }
+  const hidden = new Set(memberIds.filter((id) => !setting.shown.has(id) && id !== viewerId))
+  const isHidden = (id: string) => hidden.has(id)
+  return {
+    on: true,
+    isHidden,
+    presentPeople: (list) => list.filter((p) => !isHidden(p.id)).map((p) => ({ ...p, email: null })),
+    visiblePeople: (list) => list.filter((p) => !isHidden(p.id)),
+    displayName: (p) => (isHidden(p.id) ? 'Hidden person' : p.name?.trim() || 'Unnamed person'),
+    maskNames: (names) => new Map([...names].map(([id, n]): [string, string] => [id, isHidden(id) ? 'Hidden person' : n])),
+    imageOf: (id, image) => (isHidden(id) ? null : image),
+    maskPerson: (p) => (isHidden(p.id) ? { ...p, name: 'Hidden person', ...(p.image === undefined ? {} : { image: null }) } : p),
+  }
 }
 
 export const TEST_LIVEKIT_ENV = {
@@ -163,6 +195,8 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
   const rings: Array<{ kind: 'ringing' | 'stopped'; callId: string; userIds: string[] }> = []
   const waits: Array<{ callId: string; userIds: string[] }> = []
   const env = opts.env ?? TEST_LIVEKIT_ENV
+  /** Privacy mode (off until a spec turns it on); `shown`: the admin's list of people who stay shown. */
+  const privacy = { on: false, shown: new Set<string>() }
   const deps: CallsDeps = {
     store,
     contexts,
@@ -216,10 +250,11 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
       return items.map((i) => (agenda.done.has(i.point) ? 'done' : 'not_done'))
     },
     chatImages: { compress: fakeCompressImage },
+    privacy: async (viewerId) => testPrivacyView(privacy, directory.people.map((p) => p.id), viewerId),
     now: clock.now,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
   }
   const service = createCallsService(deps)
   const user = (userId: string) => ({ kind: 'user' as const, userId })
-  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, chat, calendar, rings, waits, agenda }
+  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, chat, calendar, rings, waits, agenda, privacy }
 }

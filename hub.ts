@@ -26,7 +26,7 @@ type Subscriber = { userId: string; send: (f: CallFrame) => void; sendChat: (f: 
 export class CallsHub {
   private readonly subscribers = new Set<Subscriber>()
 
-  constructor(private readonly service: Pick<CallsService, 'load' | 'viewFor' | 'liveViews' | 'chatMessage' | 'canReadChat'>) {}
+  constructor(private readonly service: Pick<CallsService, 'load' | 'viewFor' | 'liveViews' | 'chatMessage' | 'chatLineFor' | 'canReadChat'>) {}
 
   get size(): number {
     return this.subscribers.size
@@ -61,7 +61,9 @@ export class CallsHub {
     if (!rec) throw new Error(`call ${line.callId} not found`)
     for (const sub of [...this.subscribers]) {
       try {
-        if (await this.service.canReadChat(sub.userId, rec)) sub.sendChat({ event: 'call.chat', data: line })
+        if (await this.service.canReadChat(sub.userId, rec)) {
+          sub.sendChat({ event: 'call.chat', data: { callId: line.callId, message: await this.service.chatLineFor(sub.userId, line.message) } })
+        }
       } catch (err) {
         console.error('[calls] building a chat frame failed', { callId: line.callId, seq, userId: sub.userId, err })
       }

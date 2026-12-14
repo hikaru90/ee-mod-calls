@@ -1,6 +1,7 @@
 import {
   callReducer,
   initialCallState,
+  withOwnName,
   type CallEvent,
   type CallParticipant,
   type CallViewState,
@@ -409,7 +410,7 @@ export class ActiveCall {
   }
 
   #refresh() {
-    this.#participants = this.#room ? this.#room.participants() : []
+    this.#participants = this.#room ? withOwnName(this.#room.participants(), this.#call) : []
     this.#speaker = nextSpeaker(this.#speaker, this.#participants)
   }
 

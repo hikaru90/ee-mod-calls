@@ -13,6 +13,7 @@ import {
   mailOf,
   notificationSettingsOf,
   presenceOf,
+  privacyOf,
   speechOf,
   toolErrorCode,
   chatImagesOf,
@@ -196,6 +197,8 @@ export function callsService(ports: CallsPorts, ctx: OfficialModuleContext = cal
       brainAnswers: dbBrainAnswerStore(db),
       chat: dbChatStore(db),
       chatImages: chatImagesOf(ctx),
+      // Privacy mode, read fresh for each viewer (the core's rule: names shown, never stored, masked).
+      privacy: (viewerId) => privacyOf(ctx).forViewer(viewerId),
       calendar: calendarOverPort(<T,>(name: string) => ctx.ports.get<T>(name)),
       contexts: ports.contexts,
       log: ports.log,

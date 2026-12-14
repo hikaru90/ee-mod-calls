@@ -28,7 +28,7 @@
    * After scheduling, every guest's link is shown once to copy, with whether
    * the invitation was emailed (or why not).
    */
-  type Person = { id: string; name: string; email: string; image: string | null }
+  type Person = { id: string; name: string; email: string | null; image: string | null }
   /** The agenda (wish round 12-10): optional points, set with the call. */
   let agendaRows = $state<AgendaRow[]>([])
   let {

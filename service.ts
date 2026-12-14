@@ -111,7 +111,7 @@ import {
   type CallsStore,
   type Guest,
 } from './store'
-import type { ModuleChatImages } from 'eigen-sdk/official'
+import type { ModuleChatImages, ModulePrivacyView } from 'eigen-sdk/official'
 import { MAX_CHUNK_BYTES, MAX_CHUNK_MS, MAX_SEGMENT_TEXT, mergeTurns, type TranscriptSegment, type TranscriptStore } from './transcript'
 
 /**
@@ -175,9 +175,20 @@ export type CallsDeps = {
   agendaJudge: CallAgendaJudge
   /** A pasted image shrunk like a Messages image (the core's compression: chatImagesOf(ctx) in the live wiring). */
   chatImages: ModuleChatImages
+  /**
+   * Privacy mode (coreApi 1.4.0; privacyOf(ctx).forViewer in the live wiring): the rule for one
+   * viewer (null: no one in particular — a guest, the name LiveKit shows everyone in the room, the
+   * call's shared recap). Applied to what people are shown; what is stored, rung, notified and
+   * mailed keeps real names.
+   */
+  privacy: CallsPrivacy
   now?: () => Date
   newId?: () => string
 }
+
+/** The privacy rule as Calls applies it: who is hidden from a viewer, and how a person reads. */
+export type CallsPrivacyView = Pick<ModulePrivacyView, 'on' | 'isHidden' | 'displayName'>
+export type CallsPrivacy = (viewerId: string | null) => Promise<CallsPrivacyView>
 
 /**
  * Wish bfee466e: a call ringing for people, told outside the app (push to their
@@ -336,6 +347,9 @@ function chatSince(raw: unknown): number | undefined {
 
 const displayName = (p: CallPerson | undefined) => (p ? p.name.trim() || p.email : null)
 
+/** The people (by id) as one viewer is shown them, and the rule that masked them. */
+type Shown = { people: Map<string, CallPerson>; view: CallsPrivacyView }
+
 export function createCallsService(d: CallsDeps) {
   const now = () => (d.now ? d.now() : new Date())
   const newId = () => (d.newId ? d.newId() : randomUUID())
@@ -343,6 +357,32 @@ export function createCallsService(d: CallsDeps) {
   async function peopleById(): Promise<Map<string, CallPerson>> {
     return new Map((await d.directory.listPeople()).map((p) => [p.id, p]))
   }
+
+  /**
+   * The company's people as this viewer is shown them (privacy mode on): a hidden member's name
+   * reads "Hidden person", a shown member's is their name, never their email (the masked entries
+   * carry no address: they only name people). Off: the directory as it is.
+   */
+  async function shownTo(viewerId: string | null): Promise<Shown> {
+    const [people, view] = await Promise.all([peopleById(), d.privacy(viewerId)])
+    if (!view.on) return { people, view }
+    return { people: new Map([...people].map(([id, p]) => [id, { id, name: view.displayName(p), email: '' }])), view }
+  }
+  const peopleFor = async (viewerId: string | null) => (await shownTo(viewerId)).people
+
+  /**
+   * A stored speaker's or author's name as the viewer is shown it: with privacy mode on, a member
+   * of the company reads as the directory shows them now ("Hidden person" when hidden). Off, a
+   * guest, or a former member: as stored.
+   */
+  function shownName(s: Shown, id: string, kind: 'member' | 'guest', stored: string): string {
+    if (!s.view.on || kind !== 'member') return stored
+    return s.people.get(id)?.name ?? stored
+  }
+  const shownSegments = (s: Shown, rows: TranscriptSegment[]): TranscriptSegment[] =>
+    s.view.on ? rows.map((x) => ({ ...x, speakerName: shownName(s, x.speakerId, x.speakerKind, x.speakerName) })) : rows
+  const shownChat = (s: Shown, rows: ChatMessage[]): ChatMessage[] =>
+    s.view.on ? rows.map((m) => ({ ...m, authorName: shownName(s, m.authorId, m.authorKind, m.authorName) })) : rows
 
   /** The record as of now: a ring window (or meeting window) that closed reads as over even before the sweep stores it. */
   const current = (rec: CallRecord) => expireWindow(timeout(rec, now()), now())
@@ -466,10 +506,10 @@ export function createCallsService(d: CallsDeps) {
   }
 
   /** What the Brain heard in this call (only while it listened) — said and written in its chat — as it reads it. */
-  async function heardText(rec: CallRecord, view: CallDto): Promise<string> {
+  async function heardText(rec: CallRecord, view: CallDto, s: Shown): Promise<string> {
     const at = now()
-    const heard = heardSegments(rec, await d.transcripts.list(rec.call.id), at)
-    const written = heardChat(rec, await allChat(rec.call.id), at)
+    const heard = heardSegments(rec, shownSegments(s, await d.transcripts.list(rec.call.id)), at)
+    const written = heardChat(rec, shownChat(s, await allChat(rec.call.id)), at)
     return heardTranscriptText(mergeTurns(heardTurns(heard), chatTurns(written)), new Date(view.answeredAt ?? view.startedAt))
   }
 
@@ -489,11 +529,18 @@ export function createCallsService(d: CallsDeps) {
   /** Every line of a call's chat (paged through the store). */
   const joinedIt = (rec: CallRecord, userId: string) => rec.participants.some((p) => p.userId === userId && p.joinedAt !== null)
 
-  /** The call's recap from its whole transcript + chat, stored as the call's one shared recap. */
+  /**
+   * The call's recap from its whole transcript + chat, stored as the call's one shared recap. Every
+   * member reads it, so its people are named as no one in particular is shown them (privacy mode).
+   */
   async function writeCallRecap(userId: string, rec: CallRecord): Promise<string> {
     const id = rec.call.id
-    const view = dto(rec, await peopleById())
-    const said = heardTranscriptText(mergeTurns(heardTurns(await d.transcripts.list(id)), chatTurns(await allChat(id))), new Date(view.answeredAt ?? view.startedAt))
+    const s = await shownTo(null)
+    const view = dto(rec, s.people)
+    const said = heardTranscriptText(
+      mergeTurns(heardTurns(shownSegments(s, await d.transcripts.list(id))), chatTurns(shownChat(s, await allChat(id)))),
+      new Date(view.answeredAt ?? view.startedAt),
+    )
     if (said.trim() === '') throw new CallsError('conflict', 'No transcript for this call')
     const recap = (await d.brain.recap({ userId, callTitle: rec.call.title, people: peopleInCall(view), heard: said, whole: true })).trim()
     if (recap === '') throw new Error(`calls: the model gave an empty call recap (${id})`)
@@ -527,10 +574,10 @@ export function createCallsService(d: CallsDeps) {
     return rows.map((m) => chatDto(m, images))
   }
 
-  /** One read of a call's chat after `since`. */
-  async function chatPage(callId: string, since: number | undefined): Promise<CallChatPage> {
+  /** One read of a call's chat after `since`, its authors named as this viewer is shown them. */
+  async function chatPage(callId: string, since: number | undefined, viewerId: string | null): Promise<CallChatPage> {
     const rows = await d.chat.list(callId, since, CHAT_PAGE + 1)
-    return { messages: await chatDtos(rows.slice(0, CHAT_PAGE)), hasMore: rows.length > CHAT_PAGE }
+    return { messages: await chatDtos(shownChat(await shownTo(viewerId), rows.slice(0, CHAT_PAGE))), hasMore: rows.length > CHAT_PAGE }
   }
 
   /** Stores a pasted image and its line (an image line has no text). */
@@ -672,6 +719,7 @@ export function createCallsService(d: CallsDeps) {
       const is = new Set(ringsFor(after, now()))
       const started = [...is].filter((u) => !was.has(u))
       const stopped = [...was].filter((u) => !is.has(u))
+      // A ring is a notification: it names people as they are (privacy mode masks what is shown, not what is rung).
       if (started.length > 0) await d.ring.ringing({ call: dto(after, people ?? (await peopleById())), userIds: started })
       if (stopped.length > 0) await d.ring.stopped({ callId, userIds: stopped })
     } catch (err) {
@@ -925,15 +973,16 @@ export function createCallsService(d: CallsDeps) {
   }
 
   /** The agenda's actions, a member's or a guest's: only while the call is not over. */
-  async function agendaAct(rec: CallRecord, change: (r: CallRecord) => CallRecord, forGuest: boolean): Promise<CallDto> {
+  async function agendaAct(rec: CallRecord, change: (r: CallRecord) => CallRecord, viewer: { userId: string } | 'guest'): Promise<CallDto> {
     if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
-    return dto(await mutate(rec.call.id, change), await peopleById(), { forGuest })
+    const forGuest = viewer === 'guest'
+    return dto(await mutate(rec.call.id, change), await peopleFor(forGuest ? null : viewer.userId), { forGuest })
   }
 
   async function act(userId: string, id: string, transition: (rec: CallRecord, userId: string, at: Date) => CallRecord) {
     await visible(userId, id)
     const after = await mutate(id, (r) => transition(r, userId, now()))
-    return dto(after, await peopleById())
+    return dto(after, await peopleFor(userId))
   }
 
   async function startMeeting(actor: Actor, input: StartInput): Promise<CallDto> {
@@ -948,7 +997,9 @@ export function createCallsService(d: CallsDeps) {
     if (unknown.length > 0) throw new CallsError('invalid', `unknown people: ${unknown.join(', ')}`)
     const typed = (input.title ?? '').trim()
     if (typed.length > MAX_TITLE) throw new CallsError('invalid', `a meeting title is at most ${MAX_TITLE} characters`)
-    const title = typed || `Meeting with ${invitees.map((u) => displayName(people.get(u))).join(', ')}`.slice(0, MAX_TITLE)
+    // The derived title names the invitees as the starter is shown them: everyone in the call reads it.
+    const shown = await peopleFor(starter)
+    const title = typed || `Meeting with ${invitees.map((u) => displayName(shown.get(u))).join(', ')}`.slice(0, MAX_TITLE)
     const id = newId()
     const rec = newCall({
       id,
@@ -964,7 +1015,7 @@ export function createCallsService(d: CallsDeps) {
     const res = await d.store.insert(rec)
     if (!res.ok) throw new Error(`calls: a meeting insert was refused as a context clash (${id})`)
     await noticeRing(null, rec, people)
-    return dto(rec, people)
+    return dto(rec, shown)
   }
 
   async function startInConversation(userId: string, kind: 'dm' | 'channel', input: StartInput): Promise<CallDto> {
@@ -995,9 +1046,8 @@ export function createCallsService(d: CallsDeps) {
       })
       const res = await d.store.insert(rec)
       if (res.ok) {
-        const people = await peopleById()
-        await noticeRing(null, rec, people)
-        return dto(rec, people)
+        await noticeRing(null, rec)
+        return dto(rec, await peopleFor(userId))
       }
       if (res.existing) return api.accept(userId, res.existing.call.id)
     }
@@ -1036,7 +1086,7 @@ export function createCallsService(d: CallsDeps) {
           throw new CallsError('forbidden', 'only the person who started the call can end it for everyone; hang up to leave')
         }
       }
-      return dto(await mutate(id, (r) => forceEnd(r, now())), await peopleById())
+      return dto(await mutate(id, (r) => forceEnd(r, now())), await peopleFor(actor.kind === 'user' ? actor.userId : actor.id))
     },
 
     /** A LiveKit join token for this one room — people who accepted only. */
@@ -1047,7 +1097,8 @@ export function createCallsService(d: CallsDeps) {
       if (rec.call.externalUrl) throw new CallsError('conflict', `this call takes place on another service: ${rec.call.externalUrl}`)
       const p = rec.participants.find((x) => x.userId === userId)
       if (!p || p.response !== 'accepted') throw new CallsError('conflict', 'accept the call before joining it')
-      const person = (await peopleById()).get(userId)
+      // LiveKit shows this name to everyone in the room: named as no one in particular is shown it (privacy mode).
+      const person = (await peopleFor(null)).get(userId)
       const name = displayName(person)
       if (!name) throw new CallsError('not_found', 'call not found')
       const t = await mintRoomToken(cfg, { room: rec.call.roomName, identity: userId, name })
@@ -1055,13 +1106,13 @@ export function createCallsService(d: CallsDeps) {
     },
 
     async get(userId: string, id: string): Promise<CallDto> {
-      return dto(await visible(userId, id), await peopleById())
+      return dto(await visible(userId, id), await peopleFor(userId))
     },
 
     /** A person's calls (newest first); the agent's: the meetings it started. */
     async list(actor: Actor, limit = LIST_LIMIT): Promise<CallDto[]> {
       const n = Math.min(Math.max(limit, 1), 200)
-      const people = await peopleById()
+      const people = await peopleFor(actor.kind === 'user' ? actor.userId : actor.id)
       if (actor.kind === 'agent') return (await d.store.listStartedBy(actor.id, n)).map((r) => dto(r, people))
       const out: CallDto[] = []
       // History is the calls I was in: one I joined stays mine even when the conversation's access
@@ -1074,12 +1125,12 @@ export function createCallsService(d: CallsDeps) {
     async viewFor(userId: string, rec: CallRecord, people?: Map<string, CallPerson>): Promise<CallView | null> {
       if (!rec.participants.some((p) => p.userId === userId)) return null
       if (!(await eligible(userId, rec))) return null
-      return { call: dto(rec, people ?? (await peopleById())), ringing: isRinging(current(rec), userId, now()) }
+      return { call: dto(rec, people ?? (await peopleFor(userId))), ringing: isRinging(current(rec), userId, now()) }
     },
 
     /** Ringing/active calls of this person (the stream's snapshot on connect). */
     async liveViews(userId: string): Promise<CallView[]> {
-      const people = await peopleById()
+      const people = await peopleFor(userId)
       const out: CallView[] = []
       for (const r of await d.store.liveForUser(userId)) {
         if (!isLive(current(r).call.state)) continue
@@ -1120,7 +1171,9 @@ export function createCallsService(d: CallsDeps) {
       if (typed.length > MAX_TITLE) throw new CallsError('invalid', `a meeting title is at most ${MAX_TITLE} characters`)
       const notes = (input.notes ?? '').trim()
       if (notes.length > MAX_NOTES) throw new CallsError('invalid', `meeting notes are at most ${MAX_NOTES} characters`)
-      const names = [...invitees.map((u) => displayName(people.get(u))!), ...emails]
+      // The derived title names the invitees as the host is shown them: everyone in the call reads it.
+      const shown = await peopleFor(host.id)
+      const names = [...invitees.map((u) => displayName(shown.get(u))!), ...emails]
       const title = typed || (alone ? 'Call' : `Meeting with ${names.join(', ')}`.slice(0, MAX_TITLE))
       const id = newId()
       const base = newCall({
@@ -1155,7 +1208,7 @@ export function createCallsService(d: CallsDeps) {
             memberIds: invitees,
             notes: notes || null,
           })
-      return { call: dto(rec, people), ...sent, ...(calendar ? { calendar } : {}) }
+      return { call: dto(rec, shown), ...sent, ...(calendar ? { calendar } : {}) }
     },
 
     /**
@@ -1179,7 +1232,7 @@ export function createCallsService(d: CallsDeps) {
       if (rec.guests.length + guests.length > 50) throw new CallsError('invalid', 'a meeting has at most 50 guest links')
       const after = guests.length > 0 ? await mutate(id, (r) => addGuests(r, guests, now())) : rec
       const sent = await sendInvitations(after, host, guests, links, timeZone)
-      return { call: dto(after, await peopleById()), ...sent }
+      return { call: dto(after, await peopleFor(userId)), ...sent }
     },
 
     /** The host (or whoever invited that guest) takes a guest's link back; a guest in the room is removed from it. */
@@ -1191,7 +1244,7 @@ export function createCallsService(d: CallsDeps) {
       const after = await mutate(id, (r) => revokeGuest(r, guestId, now()))
       const p = after.participants.find((x) => x.userId === guestIdentity(guestId))
       if (p && inRoom(p) && !after.call.externalUrl) await d.rooms.removeParticipant(after.call.roomName, guestIdentity(guestId))
-      return dto(after, await peopleById())
+      return dto(after, await peopleFor(userId))
     },
 
     /** What the public guest page shows for a link (unknown links: not_found). */
@@ -1199,7 +1252,7 @@ export function createCallsService(d: CallsDeps) {
       const { rec, guest } = await guestByToken(token)
       const status = guestLinkStatus(rec, guest, now())
       const { opensAt, closesAt } = guestWindow(rec.call)
-      const people = await peopleById()
+      const people = await peopleFor(null)
       return {
         status,
         title: rec.call.title,
@@ -1226,7 +1279,7 @@ export function createCallsService(d: CallsDeps) {
       const t = await mintGuestToken(cfg, { room: after.call.roomName, identity, name, notAfter: guestWindow(after.call).closesAt, now: now() })
       return {
         identity,
-        call: dto(after, await peopleById(), { forGuest: true }),
+        call: dto(after, await peopleFor(null), { forGuest: true }),
         token: { url: cfg.url, room: after.call.roomName, identity, token: t.token, expiresAt: t.expiresAt.toISOString() },
       }
     },
@@ -1235,14 +1288,14 @@ export function createCallsService(d: CallsDeps) {
     async guestCall(token: string): Promise<CallDto> {
       const { rec, guest } = await guestByToken(token)
       if (guest.revokedAt) throw GUEST_REFUSAL.revoked
-      return dto(rec, await peopleById(), { forGuest: true })
+      return dto(rec, await peopleFor(null), { forGuest: true })
     },
 
     /** The guest's hang-up button: they leave the room (the meeting stays open). */
     async guestLeave(token: string): Promise<CallDto> {
       const { rec, guest } = await guestByToken(token)
       const after = await mutate(rec.call.id, (r) => hangup(r, guestIdentity(guest.id), now()))
-      return dto(after, await peopleById(), { forGuest: true })
+      return dto(after, await peopleFor(null), { forGuest: true })
     },
 
     /** One ~30 s chunk of my own microphone → one segment of the call's transcript (null: no speech). */
@@ -1271,14 +1324,14 @@ export function createCallsService(d: CallsDeps) {
     async setTranscription(userId: string, id: string, on: boolean): Promise<CallDto> {
       if (typeof on !== 'boolean') throw new CallsError('invalid', 'on is true or false')
       await visible(userId, id)
-      return dto(await mutate(id, (r) => setTranscribe(r, userId, on)), await peopleById())
+      return dto(await mutate(id, (r) => setTranscribe(r, userId, on)), await peopleFor(userId))
     },
 
     async guestSetTranscription(token: string, on: boolean): Promise<CallDto> {
       if (typeof on !== 'boolean') throw new CallsError('invalid', 'on is true or false')
       const { rec, guest } = await usableGuest(token)
       const after = await mutate(rec.call.id, (r) => setTranscribe(r, guestIdentity(guest.id), on))
-      return dto(after, await peopleById(), { forGuest: true })
+      return dto(after, await peopleFor(null), { forGuest: true })
     },
 
     /**
@@ -1290,14 +1343,14 @@ export function createCallsService(d: CallsDeps) {
     async setCallTranscription(userId: string, id: string, on: boolean): Promise<CallDto> {
       if (typeof on !== 'boolean') throw new CallsError('invalid', 'on is true or false')
       await visible(userId, id)
-      return dto(await mutate(id, (r) => setCallTranscription(r, userId, on)), await peopleById())
+      return dto(await mutate(id, (r) => setCallTranscription(r, userId, on)), await peopleFor(userId))
     },
 
     async guestSetCallTranscription(token: string, on: boolean): Promise<CallDto> {
       if (typeof on !== 'boolean') throw new CallsError('invalid', 'on is true or false')
       const { rec, guest } = await usableGuest(token)
       const after = await mutate(rec.call.id, (r) => setCallTranscription(r, guestIdentity(guest.id), on))
-      return dto(after, await peopleById(), { forGuest: true })
+      return dto(after, await peopleFor(null), { forGuest: true })
     },
 
     /**
@@ -1323,10 +1376,11 @@ export function createCallsService(d: CallsDeps) {
       const p = rec.participants.find((x) => x.userId === userId)
       if (!p || p.joinedAt === null) throw new CallsError('forbidden', 'only people who were in the call can read its transcript')
       const segments = await d.transcripts.list(id)
+      const s = await shownTo(userId)
       return {
-        call: dto(rec, await peopleById()),
-        segments: segments.map(segmentDto),
-        chat: await chatDtos(await allChat(id)),
+        call: dto(rec, s.people),
+        segments: shownSegments(s, segments).map(segmentDto),
+        chat: await chatDtos(shownChat(s, await allChat(id))),
       }
     },
 
@@ -1390,7 +1444,7 @@ export function createCallsService(d: CallsDeps) {
       const after = chatSince(since)
       const rec = await visible(userId, id)
       if (!readsChat(rec, userId)) throw new CallsError('forbidden', 'only people in the call read its chat')
-      return chatPage(id, after)
+      return chatPage(id, after, userId)
     },
 
     /** A guest writes in the chat — as their guest name, only while they are in the room. */
@@ -1439,13 +1493,19 @@ export function createCallsService(d: CallsDeps) {
     async guestChat(token: string, since?: unknown): Promise<CallChatPage> {
       const after = chatSince(since)
       const { rec } = await chattingGuest(token)
-      return chatPage(rec.call.id, after)
+      return chatPage(rec.call.id, after, null)
     },
 
     /** One chat line by its seq, no access check — for the live stream, which checks each reader (canReadChat). */
     chatMessage: async (seq: number): Promise<{ callId: string; message: CallChatMessageDto } | null> => {
       const m = await d.chat.get(seq)
       return m ? { callId: m.callId, message: (await chatDtos([m]))[0]! } : null
+    },
+
+    /** A line from chatMessage as this reader is shown it: its author named as the directory shows them (privacy mode). */
+    async chatLineFor(viewerId: string, message: CallChatMessageDto): Promise<CallChatMessageDto> {
+      const s = await shownTo(viewerId)
+      return s.view.on ? { ...message, authorName: shownName(s, message.authorId, message.authorKind, message.authorName) } : message
     },
 
     /** May this person read this call's chat on the live stream? (Guests read through their link, never the stream.) */
@@ -1473,7 +1533,7 @@ export function createCallsService(d: CallsDeps) {
       const rec = await visible(userId, id)
       inTheCall(rec, userId)
       const after = await mutate(id, (r) => (on ? brainOn(r, userId, now(), newId()) : brainOff(r, userId, now())))
-      return dto(after, await peopleById())
+      return dto(after, await peopleFor(userId))
     },
 
     /**
@@ -1482,13 +1542,13 @@ export function createCallsService(d: CallsDeps) {
      */
     async agenda(userId: string, id: string): Promise<{ agenda: CallAgendaPointDto[]; segments: AgendaSegment[] }> {
       const rec = await visible(userId, id)
-      return { agenda: dto(rec, await peopleById()).agenda, segments: agendaSegments(rec.call.agenda, now()) }
+      return { agenda: dto(rec, await peopleFor(userId)).agenda, segments: agendaSegments(rec.call.agenda, now()) }
     },
 
     /** Replace the agenda (add, rename, reorder, remove); a known point keeps its time cuts and tick. */
     async setAgenda(userId: string, id: string, raw: unknown): Promise<CallDto> {
       const points = parseAgenda(raw)
-      return agendaAct(await visible(userId, id), (r) => setAgenda(r, points, newId), false)
+      return agendaAct(await visible(userId, id), (r) => setAgenda(r, points, newId), { userId })
     },
 
     /** The time cut: the running point ends now and the next (or `pointId`) starts — anyone in the call. */
@@ -1496,13 +1556,13 @@ export function createCallsService(d: CallsDeps) {
       if (pointId !== undefined && pointId !== null && typeof pointId !== 'string') throw new CallsError('invalid', 'point_id is text')
       const rec = await visible(userId, id)
       inTheCall(rec, userId)
-      return agendaAct(rec, (r) => nextPoint(r, now(), (pointId ?? undefined) as string | undefined), false)
+      return agendaAct(rec, (r) => nextPoint(r, now(), (pointId ?? undefined) as string | undefined), { userId })
     },
 
     /** Tick a point done or untick it (a person's word: the transcript never ticks it again). */
     async agendaTick(userId: string, id: string, pointId: unknown, done: unknown): Promise<CallDto> {
       if (typeof pointId !== 'string' || typeof done !== 'boolean') throw new CallsError('invalid', 'point_id is text and done is true or false')
-      return agendaAct(await visible(userId, id), (r) => tickPoint(r, pointId, done, userId, now()), false)
+      return agendaAct(await visible(userId, id), (r) => tickPoint(r, pointId, done, userId, now()), { userId })
     },
 
     /** A guest in the call: the time cut. */
@@ -1510,7 +1570,7 @@ export function createCallsService(d: CallsDeps) {
       if (pointId !== undefined && pointId !== null && typeof pointId !== 'string') throw new CallsError('invalid', 'point_id is text')
       const { rec, guest } = await usableGuest(token)
       inTheCall(rec, guestIdentity(guest.id))
-      return agendaAct(rec, (r) => nextPoint(r, now(), (pointId ?? undefined) as string | undefined), true)
+      return agendaAct(rec, (r) => nextPoint(r, now(), (pointId ?? undefined) as string | undefined), 'guest')
     },
 
     /** A guest in the call: tick or untick a point. */
@@ -1518,7 +1578,7 @@ export function createCallsService(d: CallsDeps) {
       if (typeof pointId !== 'string' || typeof done !== 'boolean') throw new CallsError('invalid', 'point_id is text and done is true or false')
       const { rec, guest } = await usableGuest(token)
       inTheCall(rec, guestIdentity(guest.id))
-      return agendaAct(rec, (r) => tickPoint(r, pointId, done, guestIdentity(guest.id), now()), true)
+      return agendaAct(rec, (r) => tickPoint(r, pointId, done, guestIdentity(guest.id), now()), 'guest')
     },
 
     /**
@@ -1532,11 +1592,12 @@ export function createCallsService(d: CallsDeps) {
       const rec = await visible(userId, id)
       inTheCall(rec, userId)
       if (!brainListening(rec)) throw new CallsError('conflict', 'the Company Brain is not listening to this call; switch it on first')
-      const people = await peopleById()
-      const askerName = displayName(people.get(userId))
+      // The answer is the asker's: the people in it are named as the asker is shown them (privacy mode).
+      const s = await shownTo(userId)
+      const askerName = displayName(s.people.get(userId))
       if (!askerName) throw new CallsError('not_found', 'call not found')
-      const view = dto(rec, people)
-      const heard = await heardText(rec, view)
+      const view = dto(rec, s.people)
+      const heard = await heardText(rec, view, s)
       const text = (await d.brain.answer({ askerId: userId, askerName, question, callTitle: rec.call.title, people: peopleInCall(view), heard })).trim()
       if (text === '') throw new Error(`calls: the Company Brain gave an empty answer (${id})`)
       const answer = { id: newId(), callId: id, askedBy: userId, question, answer: text.slice(0, MAX_BRAIN_ANSWER), askedAt: now() }
@@ -1566,7 +1627,7 @@ export function createCallsService(d: CallsDeps) {
       if (!a || a.callId !== id || a.askedBy !== userId) throw new CallsError('not_found', 'answer not found')
       const shared = { id: a.id, callId: a.callId, askedBy: a.askedBy, question: a.question, answer: a.answer, askedAt: a.askedAt }
       const after = await mutate(id, (r) => shareBrainAnswer(r, shared, now()))
-      return dto(after, await peopleById())
+      return dto(after, await peopleFor(userId))
     },
 
     /**
