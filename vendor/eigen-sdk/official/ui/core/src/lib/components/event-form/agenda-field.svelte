@@ -3,14 +3,14 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up'
   import Plus from '@lucide/svelte/icons/plus'
   import X from '@lucide/svelte/icons/x'
-  import { m } from './m'
-  import { moveRow, newRow, type AgendaRow } from './agenda-view'
+  import { m } from '../../paraglide/messages.js'
+  import { moveRow, newRow, type AgendaRow } from './agenda-rows'
 
   /**
    * The agenda editor (wish round 12-10): ordered points, each a title and
    * optional planned minutes — add, rename, reorder, remove. Self-contained:
-   * the New call dialog and the call's agenda overlay both bind `rows` and
-   * turn them into the server's input with agendaInput (agenda-view.ts).
+   * Calls' New call dialog and agenda overlay and Calendar's event dialog bind `rows` and
+   * turn them into the server's input with agendaInput (agenda-rows.ts); modules reach it through the SDK UI kit.
    * `dark`: on the call screen's dark stage.
    */
   let { rows = $bindable(), dark = false }: { rows: AgendaRow[]; dark?: boolean } = $props()

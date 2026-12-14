@@ -19,7 +19,6 @@ const repo = here
 
 /** Components with raw free-text fields and no dictation, each with why. */
 const NO_DICTATION: Record<string, string> = {
-  'ui/agenda-field.svelte': 'agenda rows: a short item title and its minutes, edited row by row; the call notes (shared Textarea) take dictation',
 }
 
 function svelteFiles(dir: string): string[] {
@@ -95,7 +94,7 @@ describe('dictation coverage of raw free-text fields', () => {
     expect(freeTextFields('<textarea bind:value></textarea><input type="email" /><input bind:value={x} /><input type="checkbox" />')).toHaveLength(2)
     expect(freeTextFields('<script>const t = "<textarea>"</script><input type={kind} />')).toHaveLength(1)
     expect(freeTextFields('<textarea readonly>key</textarea>')).toHaveLength(0)
-    expect(withFields).toEqual(expect.arrayContaining(['ui/call-chat-panel.svelte', 'ui/agenda-field.svelte']))
+    expect(withFields).toEqual(expect.arrayContaining(['ui/call-chat-panel.svelte']))
   })
 
   it('every component with a raw free-text field renders dictation or says why not', () => {

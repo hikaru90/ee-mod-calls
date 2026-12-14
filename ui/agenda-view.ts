@@ -1,4 +1,4 @@
-import type { AgendaPointInput, CallDto } from '../published/client'
+import type { CallDto } from '../published/client'
 
 /**
  * The agenda overlay's view state (wish round 12-10), pure: which point runs,
@@ -37,31 +37,5 @@ export function upNext(agenda: readonly Point[]): Point | null {
   return agenda.slice(from).find((p) => p.startedAt === null && p.doneAt === null) ?? null
 }
 
-/** One row of the agenda editor: the minutes as typed. */
-export type AgendaRow = { key: string; id?: string; title: string; minutes: string }
-
-let rowKey = 0
-export const newRow = (): AgendaRow => ({ key: `new-${++rowKey}`, title: '', minutes: '' })
-
-export const rowsOf = (agenda: readonly Point[]): AgendaRow[] =>
-  agenda.map((p) => ({ key: p.id, id: p.id, title: p.title, minutes: p.plannedMinutes === null ? '' : String(p.plannedMinutes) }))
-
-/** The rows as the server takes them: empty titles left out; minutes a whole number ≥ 1, else no plan. */
-export function agendaInput(rows: readonly AgendaRow[]): AgendaPointInput[] {
-  return rows
-    .filter((r) => r.title.trim() !== '')
-    .map((r) => {
-      const n = Number(r.minutes.trim())
-      const planned = r.minutes.trim() !== '' && Number.isInteger(n) && n >= 1 ? n : null
-      return { ...(r.id ? { id: r.id } : {}), title: r.title.trim(), plannedMinutes: planned }
-    })
-}
-
-/** Move a row up (-1) or down (+1); out of range: unchanged. */
-export function moveRow(rows: readonly AgendaRow[], index: number, by: -1 | 1): AgendaRow[] {
-  const to = index + by
-  if (index < 0 || index >= rows.length || to < 0 || to >= rows.length) return [...rows]
-  const out = [...rows]
-  ;[out[index], out[to]] = [out[to]!, out[index]!]
-  return out
-}
+// The editor's rows live with the shared agenda field (the SDK UI kit's AgendaField): Calendar's event dialog uses it too.
+export { agendaInput, moveRow, newRow, rowsOf, type AgendaRow } from 'eigen-sdk/official/ui'

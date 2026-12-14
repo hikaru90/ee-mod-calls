@@ -10,7 +10,7 @@
   import { isEmail, type EmailGuest } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import { m } from './m'
-  import AgendaField from './agenda-field.svelte'
+  import { AgendaField } from 'eigen-sdk/official/ui'
   import { agendaInput, type AgendaRow } from './agenda-view'
 
   /**
