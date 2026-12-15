@@ -4,6 +4,7 @@
   import ExternalLink from '@lucide/svelte/icons/external-link'
   import FileText from '@lucide/svelte/icons/file-text'
   import Hash from '@lucide/svelte/icons/hash'
+  import ListChecks from '@lucide/svelte/icons/list-checks'
   import PhoneIncoming from '@lucide/svelte/icons/phone-incoming'
   import PhoneMissed from '@lucide/svelte/icons/phone-missed'
   import PhoneOutgoing from '@lucide/svelte/icons/phone-outgoing'
@@ -39,6 +40,7 @@
   import { docTitle } from 'eigen-sdk/official/ui'
   import CallNowButton from '../../ui/call-now-button.svelte'
   import CallRowSummary from '../../ui/call-row-summary.svelte'
+  import MeetingAgenda from '../../ui/meeting-agenda.svelte'
   import MeetingGuests from '../../ui/meeting-guests.svelte'
   import NewCallForm from '../../ui/new-call-form.svelte'
 
@@ -134,6 +136,7 @@
   onMount(() => {
     presence.connect(browserPresenceChannel)
     clock = setInterval(() => (nowMs = Date.now()), 30_000)
+    openAgendaFromLink()
     liveIds = new Set(liveCalls.calls.map((c) => c.id))
     unsubscribe = liveCalls.subscribe(() => {
       const now = new Set(liveCalls.calls.map((c) => c.id))
@@ -220,6 +223,23 @@
       cancelling = false
     }
   }
+
+  // ── Agenda of a booked meeting, set ahead of time ───────────────────────
+  /** A booked meeting nobody started yet: its agenda is set here (calls.agenda_set); once it runs, in the call. */
+  const bookedAhead = (c: CallDto) => c.state === 'scheduled' && c.scheduledEnd !== null
+  let agendaOf = $state<CallDto | null>(null)
+  /** /calls?agenda=<id> (Calendar's event dialog links here) names a meeting that is not booked ahead anymore. */
+  let agendaLinkError = $state<string | null>(null)
+  function openAgendaFromLink() {
+    const id = new URLSearchParams(window.location.search).get('agenda')
+    if (!id) return
+    const c = data.calls.find((x) => x.id === id)
+    if (c && bookedAhead(c)) agendaOf = c
+    else agendaLinkError = m.calls_list_agenda_gone()
+  }
+  const agendaLabel = (c: CallDto) =>
+    c.agenda.length ? m.calls_list_agenda_count({ count: c.agenda.length }) : m.calls_list_agenda()
+
   const whenFmt = new Intl.DateTimeFormat(undefined, {
     weekday: 'short',
     day: 'numeric',
@@ -254,6 +274,16 @@
       </div>
     {/snippet}
   </PageHeader>
+
+  {#if agendaLinkError}
+    <p
+      class="mt-6 max-w-2xl rounded-lg border border-border bg-foreground/[0.03] px-4 py-3 text-sm"
+      role="status"
+      data-testid="calls-agenda-gone"
+    >
+      {agendaLinkError}
+    </p>
+  {/if}
 
   {#if data.notConfigured}
     <p
@@ -303,6 +333,15 @@
                       : m.calls_list_in_progress({ count: inRoom(c) })}
               </p>
             </div>
+            {#if bookedAhead(c)}
+              <Button
+                size="sm"
+                variant="outline"
+                onclick={() => (agendaOf = c)}
+                data-testid="calls-agenda"
+                ><ListChecks class="size-3.5" aria-hidden="true" /> {agendaLabel(c)}</Button
+              >
+            {/if}
             {#if hosting(c)}
               <Button
                 size="sm"
@@ -369,6 +408,13 @@
                 {#if c.externalUrl}· {m.calls_list_on_another_service_lower()}{/if}
               </p>
             </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onclick={() => (agendaOf = c)}
+              data-testid="calls-agenda"
+              ><ListChecks class="size-3.5" aria-hidden="true" /> {agendaLabel(c)}</Button
+            >
             {#if hosting(c)}
               <Button
                 size="sm"
@@ -526,6 +572,27 @@
             guestsOf = c
             void invalidate(CALLS_DEPENDENCY)
           }}
+        />
+      {/key}
+    {/if}
+  </Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={agendaOf !== null} onOpenChange={(o) => !o && (agendaOf = null)}>
+  <Dialog.Content class="max-h-[90dvh] max-w-lg overflow-y-auto">
+    <Dialog.Header>
+      <Dialog.Title>{m.calls_list_agenda()} · {agendaOf?.title}</Dialog.Title>
+      <Dialog.Description>{m.calls_list_agenda_description()}</Dialog.Description>
+    </Dialog.Header>
+    {#if agendaOf}
+      {#key agendaOf.id}
+        <MeetingAgenda
+          call={agendaOf}
+          onsaved={() => {
+            agendaOf = null
+            void invalidate(CALLS_DEPENDENCY)
+          }}
+          oncancel={() => (agendaOf = null)}
         />
       {/key}
     {/if}
