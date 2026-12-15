@@ -62,6 +62,14 @@ export class MemoryCallsStore implements CallsStore {
       .map((r) => r.call.id)
   }
 
+  async scanOver(afterId: string | null, limit: number) {
+    return [...this.records.values()]
+      .filter((r) => !isLive(r.call.state) && (afterId === null || r.call.id > afterId))
+      .sort((a, b) => (a.call.id < b.call.id ? -1 : a.call.id > b.call.id ? 1 : 0))
+      .slice(0, limit)
+      .map((r) => this.copy(r))
+  }
+
   async liveForContext(kind: CallContextKind, contextId: string) {
     const r = [...this.records.values()].find((x) => x.call.contextKind === kind && x.call.contextId === contextId && isLive(x.call.state))
     return r ? this.copy(r) : null

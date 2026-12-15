@@ -5,11 +5,12 @@ import { MemoryBrainAnswerStore } from './brain'
 import { MemoryChatStore } from './chat'
 import { livekitConfig, type RoomControl } from './livekit'
 import { MemoryCallsDirectory, MemoryCallsStore } from './memory-store'
+import { callsReporter } from './interactions'
 import { createCallsService, type CallCalendarEvent, type CallsDeps, type CallSpeech } from './service'
 import { MemoryTranscriptStore } from './transcript'
 import { error } from '@sveltejs/kit'
 import type { ModulePrivacyView, ModuleSpeech } from 'eigen-sdk/official'
-import { bindTestPageActions, bindTestPageHost } from 'eigen-sdk/official/test-kernel'
+import { bindTestPageActions, bindTestPageHost, memoryInteractions } from 'eigen-sdk/official/test-kernel'
 import { _chunkDeps } from './routes/api/calls/transcript-chunk'
 
 /**
@@ -197,6 +198,19 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
   const env = opts.env ?? TEST_LIVEKIT_ENV
   /** Privacy mode (off until a spec turns it on); `shown`: the admin's list of people who stay shown. */
   const privacy = { on: false, shown: new Set<string>() }
+  /** The core's interaction ledger, in memory (the SDK's); `failing` makes the next reports throw. */
+  const ledger = memoryInteractions()
+  const ledgerState = { failing: false }
+  const reporter = callsReporter({
+    store,
+    directory,
+    ledger: {
+      report: (reports, options) => {
+        if (ledgerState.failing) return Promise.reject(new Error('ledger down'))
+        return ledger.report('calls', reports, options)
+      },
+    },
+  })
   const deps: CallsDeps = {
     store,
     contexts,
@@ -251,10 +265,11 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     },
     chatImages: { compress: fakeCompressImage },
     privacy: async (viewerId) => testPrivacyView(privacy, directory.people.map((p) => p.id), viewerId),
+    interactions: reporter,
     now: clock.now,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
   }
   const service = createCallsService(deps)
   const user = (userId: string) => ({ kind: 'user' as const, userId })
-  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, chat, calendar, rings, waits, agenda, privacy }
+  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, chat, calendar, rings, waits, agenda, privacy, ledger, ledgerState, reporter }
 }

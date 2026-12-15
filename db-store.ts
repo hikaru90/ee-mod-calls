@@ -1,5 +1,5 @@
 import type { BrainListen, Call, CallContextKind, CallRecord, CallsStore, Guest, InsertResult, Participant, SharedBrainAnswer } from './store'
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, notInArray, sql, type SQL } from 'drizzle-orm'
 import { callBrainAnswers, callBrainListens, callChatMessages, callGuests, callParticipants, calls, callTranscriptSegments } from './schema'
 import type { CallsDb } from './schema'
 import { sameRecord } from './state'
@@ -120,6 +120,15 @@ export function dbCallsStore(db: CallsDb): CallsStore {
         .from(calls)
         .where(and(inArray(calls.state, ['scheduled', 'active']), isNotNull(calls.scheduledEnd), lte(calls.scheduledEnd, cutoff)))
       return rows.map((r) => r.id)
+    },
+    async scanOver(afterId, limit) {
+      const rows = await db
+        .select()
+        .from(calls)
+        .where(and(notInArray(calls.state, [...LIVE]), afterId === null ? undefined : gt(calls.id, afterId)))
+        .orderBy(asc(calls.id))
+        .limit(limit)
+      return withParticipants(db, rows as Call[])
     },
     async mutate(id, change) {
       return db.transaction(async (tx) => {

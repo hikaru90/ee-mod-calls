@@ -182,9 +182,17 @@ export type CallsDeps = {
    * mailed keeps real names.
    */
   privacy: CallsPrivacy
+  /**
+   * CRM groundwork C0: a call that is over goes to the core's interaction ledger (./interactions.ts;
+   * callsReporter over interactionsOf(ctx) in the live wiring).
+   */
+  interactions: CallInteractionsSink
   now?: () => Date
   newId?: () => string
 }
+
+/** Where a call that is over is reported (the interaction ledger). */
+export type CallInteractionsSink = { reportCall(rec: CallRecord): Promise<unknown> }
 
 /** The privacy rule as Calls applies it: who is hidden from a viewer, and how a person reads. */
 export type CallsPrivacyView = Pick<ModulePrivacyView, 'on' | 'isHidden' | 'displayName'>
@@ -690,6 +698,22 @@ export function createCallsService(d: CallsDeps) {
   }
 
   /**
+   * A call that is over, to the interaction ledger (as Email's mail: after the change committed). A
+   * ledger failure never undoes or fails the call: it is logged loudly with the call id (never an
+   * address), and interactions.backfill repairs the gap.
+   */
+  async function reportEnded(rec: CallRecord): Promise<void> {
+    try {
+      await d.interactions.reportCall(rec)
+    } catch (err) {
+      console.error('[calls] interaction ledger: report failed (interactions.backfill repairs it)', {
+        callId: rec.call.id,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+
+  /**
    * A live call that just ended: close the room (LiveKit drops whoever is
    * still in it) and log it in its conversation. Both run; any
    * failure is thrown after (the new state is already stored).
@@ -701,6 +725,7 @@ export function createCallsService(d: CallsDeps) {
     // (a decline right after the call starts). Closing a room that does not exist is a no-op.
     await d.rooms.closeRoom(after.call.roomName).catch((err: unknown) => errors.push(err))
     await logEnded(after).catch((err: unknown) => errors.push(err))
+    await reportEnded(after)
     if (errors.length === 1) throw errors[0]
     if (errors.length > 1) throw new AggregateError(errors, `calls: ${errors.length} follow-ups of ending ${after.call.id} failed`)
   }

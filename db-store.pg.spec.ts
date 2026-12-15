@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { CallsDb } from './schema'
 import { CALLS_NOTIFY_CHANNEL, dbCallsStore } from './db-store'
 import { hashGuestToken } from './guests'
-import { accept, addGuests, guestIdentity, joined, nameGuest, newCall, revokeGuest } from './state'
+import { accept, addGuests, forceEnd, guestIdentity, joined, nameGuest, newCall, revokeGuest } from './state'
 
 /**
  * The Calls store against real Postgres (the test DB, :5433, migration 0122
@@ -109,6 +109,29 @@ describe.skipIf(!url)('dbCallsStore (Postgres)', () => {
     await Promise.all([store.mutate(rec.call.id, (r) => accept(r, 'pg-x', t)), store.mutate(rec.call.id, (r) => accept(r, 'pg-y', t))])
     const got = (await store.get(rec.call.id))!
     expect(got.participants.filter((p) => p.response === 'accepted').map((p) => p.userId).sort()).toEqual(['pg-ann', 'pg-x', 'pg-y'])
+  })
+
+  it('scanOver pages the calls that are over by id (the ledger backfill), never a live one', async () => {
+    const store = dbCallsStore(db)
+    const over = make({ contextKind: 'meeting', contextId: null, invitees: ['pg-x'] })
+    const live = make({ contextKind: 'meeting', contextId: null, invitees: ['pg-x'] })
+    await store.insert(over)
+    await store.insert(live)
+    const t = new Date()
+    await store.mutate(over.call.id, (r) => forceEnd(joined(joined(r, 'pg-ann', t), 'pg-x', t), t))
+    const seen: string[] = []
+    for (let after: string | null = null; ; ) {
+      const page = await store.scanOver(after, 50)
+      for (const r of page) expect(['ended', 'missed', 'declined']).toContain(r.call.state)
+      seen.push(...page.map((r) => r.call.id))
+      if (page.length < 50) break
+      after = page.at(-1)!.call.id
+    }
+    expect(seen).toContain(over.call.id)
+    expect(seen).not.toContain(live.call.id)
+    expect([...seen].sort()).toEqual(seen)
+    const got = (await store.scanOver(null, 10_000)).find((r) => r.call.id === over.call.id)!
+    expect(got.participants.filter((p) => p.joinedAt !== null).map((p) => p.userId).sort()).toEqual(['pg-ann', 'pg-x'])
   })
 
   it('lists ringing calls by start time and the check constraints hold', async () => {

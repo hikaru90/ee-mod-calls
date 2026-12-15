@@ -9,6 +9,7 @@ import {
   directoryOf,
   hubServices,
   installOf,
+  interactionsOf,
   isLlmNotConfigured,
   mailOf,
   notificationSettingsOf,
@@ -29,6 +30,7 @@ import { CALLS_NOTIFY_CHANNEL, dbCallsStore } from './db-store'
 import { CallsError } from './errors'
 import { CallsHub } from './hub'
 import { liveRoomControl, livekitConfig } from './livekit'
+import { callsReporter, type CallsReporter } from './interactions'
 import { createCallsService, type CallAgendaJudge, type CallRingNotice, type CallsCalendar, type CallSpeech, type CallsService } from './service'
 import { RING_TIMEOUT_MS } from './state'
 import { dbTranscriptStore } from './transcript-db-store'
@@ -189,6 +191,7 @@ export type CallsPorts = { contexts: CallContextPort; log: CallLogPort }
 export function callsService(ports: CallsPorts, ctx: OfficialModuleContext = callsContext()): Promise<CallsService> {
   servicePromise ??= (async () => {
     const db = callsDb(ctx)
+    const reporter = liveCallsReporter(ctx)
     const service = createCallsService({
       store: dbCallsStore(db),
       transcripts: dbTranscriptStore(db),
@@ -211,6 +214,7 @@ export function callsService(ports: CallsPorts, ctx: OfficialModuleContext = cal
       companyName: () => installOf(ctx).company.name(),
       ring: liveRing(ctx),
       agendaJudge: liveAgendaJudge(ctx),
+      interactions: reporter,
     })
     const sweep = setInterval(() => {
       service.expireRinging().catch((err) => console.error('[calls] ring-timeout sweep failed', err))
@@ -287,6 +291,15 @@ export async function liveCallsService(): Promise<CallsService> {
 export async function liveCallsHub(): Promise<CallsHub> {
   const ctx = callsContext()
   return callsHub(messagesCallsPorts(<T,>(name: string) => ctx.ports.get<T>(name)), ctx)
+}
+
+/**
+ * Calls' reports to the core's interaction ledger (./interactions.ts): the module's own tables, the
+ * members' account addresses, the ledger bound to module `calls`. No ledger in the context (a core
+ * older than coreApi 1.5.0) fails loud here.
+ */
+export function liveCallsReporter(ctx: OfficialModuleContext): CallsReporter {
+  return callsReporter({ store: dbCallsStore(callsDb(ctx)), directory: liveDirectory(ctx), ledger: interactionsOf(ctx) })
 }
 
 /** lifecycle.memberRemoved: what Calls keeps of a member who left (db-store.ts forgetCallsMember). */

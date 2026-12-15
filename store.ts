@@ -138,6 +138,8 @@ export type CallsStore = {
   ringingStartedBefore(cutoff: Date): Promise<string[]>
   /** Ids of live windowed meetings whose scheduled end is at or before `cutoff`. */
   windowsEndedBefore(cutoff: Date): Promise<string[]>
+  /** Calls that are over (ended, missed, declined), by id, after `afterId` (null: from the first): the ledger's backfill (./interactions.ts). */
+  scanOver(afterId: string | null, limit: number): Promise<CallRecord[]>
   /**
    * Locks the call, applies `change` to its current record and stores the
    * result when it differs (then wakes every listening process): call state,

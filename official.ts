@@ -14,7 +14,9 @@
 // `messages.call-contexts` and `messages.call-log` (who may be in a DM/channel call; the call line
 // when it is over) and Calendar's `calendar.call-events`, always through ports.
 // LiveKit is reached as before, from the env at use time.
-import { defineOfficialModule, type OfficialModuleContext } from 'eigen-sdk/official'
+// CRM groundwork C0: a call that is over is reported to the core's interaction ledger (interactions.ts);
+// start() provides Calls' part of interactions.backfill (every past call), stop() takes it back.
+import { defineOfficialModule, interactionsOf, type OfficialModuleContext } from 'eigen-sdk/official'
 import type { CallsInCall } from './published/ports'
 import { bindCallsContext } from './context'
 import { callsManifest } from './manifest'
@@ -22,6 +24,8 @@ import { callsSchedulerPort } from './scheduler-port'
 import { createCallsTools } from './tools'
 
 const live = () => import('./live')
+
+let undoBackfill: (() => void) | null = null
 
 function ports(ctx: OfficialModuleContext): Record<string, unknown> {
   bindCallsContext(ctx)
@@ -42,6 +46,15 @@ export default defineOfficialModule({
     return createCallsTools({ service: async () => (await live()).liveCallsService() })
   },
   ports,
+  start: (ctx: OfficialModuleContext) => {
+    bindCallsContext(ctx)
+    undoBackfill?.()
+    undoBackfill = interactionsOf(ctx).provideBackfill(async (scope) => (await live()).liveCallsReporter(ctx).backfill(scope))
+  },
+  stop: () => {
+    undoBackfill?.()
+    undoBackfill = null
+  },
   lifecycle: {
     // A member left: their own rows in Calls go, as the cascade from "user" took them before (the
     // contract release drops those FKs). Calls they started and what was said in them stay with
