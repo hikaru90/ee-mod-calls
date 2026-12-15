@@ -326,6 +326,34 @@ export function forceEnd(rec: CallRecord, now: Date): CallRecord {
   return finish(rec, answered(rec) ? 'ended' : 'missed', now)
 }
 
+/**
+ * calls.cancel (wish 20c4a0ab): a planned meeting called off before anyone came. Only a windowed
+ * meeting that is still scheduled and that nobody joined yet; anything else is a conflict.
+ */
+export function cancelMeeting(rec: CallRecord, now: Date): CallRecord {
+  if (rec.call.contextKind !== 'meeting' || !isWindowed(rec)) throw new CallsError('conflict', 'only a planned meeting can be called off')
+  if (rec.call.state !== 'scheduled' || rec.participants.some((p) => p.joinedAt !== null)) {
+    throw new CallsError('conflict', 'this meeting already started or is over: end it instead')
+  }
+  return { ...rec, call: { ...rec.call, state: 'cancelled', endedAt: now } }
+}
+
+/**
+ * calls.reschedule: a planned meeting moved to a new slot. It keeps its room, people, guests and
+ * agenda; only a meeting still scheduled with nobody in it right now moves.
+ */
+export function rescheduleMeeting(rec: CallRecord, window: { start: Date; end: Date }): CallRecord {
+  if (rec.call.contextKind !== 'meeting' || !isWindowed(rec)) throw new CallsError('conflict', 'only a planned meeting can be moved')
+  if (rec.call.state !== 'scheduled') throw new CallsError('conflict', 'this meeting is on now or over: it cannot be moved')
+  if (window.end.getTime() <= window.start.getTime()) throw new CallsError('invalid', 'a meeting ends after it starts')
+  return { ...rec, call: { ...rec.call, scheduledStart: window.start, scheduledEnd: window.end } }
+}
+
+/** Gives guests new link tokens (their old links stop working): `hashes` by guest id. */
+export function reissueGuestLinks(rec: CallRecord, hashes: ReadonlyMap<string, string>): CallRecord {
+  return { ...rec, guests: rec.guests.map((g) => (hashes.has(g.id) ? { ...g, tokenHash: hashes.get(g.id)! } : g)) }
+}
+
 const time = (d: Date | null) => (d ? d.getTime() : null)
 
 /** Value equality of two records (participants compared by user id). */

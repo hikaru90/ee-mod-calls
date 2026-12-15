@@ -39,7 +39,7 @@ export const calls = pgTable('call', {
   contextId: text('context_id'),
   title: text('title').notNull(),
   startedBy: text('started_by').notNull(),
-  state: text('state', { enum: ['scheduled', 'ringing', 'active', 'ended', 'missed', 'declined'] })
+  state: text('state', { enum: ['scheduled', 'ringing', 'active', 'ended', 'missed', 'declined', 'cancelled'] })
     .default('ringing')
     .notNull(),
   startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),

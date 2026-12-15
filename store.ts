@@ -10,7 +10,7 @@ import type { AgendaPoint } from './agenda'
 export const CALL_CONTEXT_KINDS = ['dm', 'channel', 'meeting'] as const
 export type CallContextKind = (typeof CALL_CONTEXT_KINDS)[number]
 
-export const CALL_STATES = ['scheduled', 'ringing', 'active', 'ended', 'missed', 'declined'] as const
+export const CALL_STATES = ['scheduled', 'ringing', 'active', 'ended', 'missed', 'declined', 'cancelled'] as const
 export type CallState = (typeof CALL_STATES)[number]
 
 export const CALL_RESPONSES = ['accepted', 'declined', 'none'] as const

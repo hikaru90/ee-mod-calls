@@ -6,7 +6,7 @@ import { MemoryChatStore } from './chat'
 import { livekitConfig, type RoomControl } from './livekit'
 import { MemoryCallsDirectory, MemoryCallsStore } from './memory-store'
 import { callsReporter } from './interactions'
-import { createCallsService, type CallCalendarEvent, type CallsDeps, type CallSpeech } from './service'
+import { createCallsService, type CallCalendarEvent, type CallsDeps, type CallSpeech, type MeetingNoticeKind } from './service'
 import { MemoryTranscriptStore } from './transcript'
 import { error } from '@sveltejs/kit'
 import type { ModulePrivacyView, ModuleSpeech } from 'eigen-sdk/official'
@@ -195,6 +195,8 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
   const agenda = { asked: [] as AgendaPointDoneInput[][], done: new Set<string>() }
   const rings: Array<{ kind: 'ringing' | 'stopped'; callId: string; userIds: string[] }> = []
   const waits: Array<{ callId: string; userIds: string[] }> = []
+  /** Meeting notices to colleagues: added (wish 82d4a652), moved, called off. */
+  const meetings: Array<{ kind: MeetingNoticeKind; callId: string; userIds: string[] }> = []
   const env = opts.env ?? TEST_LIVEKIT_ENV
   /** Privacy mode (off until a spec turns it on); `shown`: the admin's list of people who stay shown. */
   const privacy = { on: false, shown: new Set<string>() }
@@ -258,6 +260,9 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
       async waiting({ call, userIds }) {
         waits.push({ callId: call.id, userIds })
       },
+      async meeting({ kind, call, userIds }) {
+        meetings.push({ kind, callId: call.id, userIds })
+      },
     },
     agendaJudge: async ({ items }) => {
       agenda.asked.push(items)
@@ -266,10 +271,11 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     chatImages: { compress: fakeCompressImage },
     privacy: async (viewerId) => testPrivacyView(privacy, directory.people.map((p) => p.id), viewerId),
     interactions: reporter,
+    zoneOf: async () => 'Europe/Berlin',
     now: clock.now,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
   }
   const service = createCallsService(deps)
   const user = (userId: string) => ({ kind: 'user' as const, userId })
-  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, chat, calendar, rings, waits, agenda, privacy, ledger, ledgerState, reporter }
+  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, chat, calendar, rings, waits, meetings, agenda, privacy, ledger, ledgerState, reporter }
 }

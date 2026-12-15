@@ -12,6 +12,8 @@ export const CALLS_WRITE_TOOLS = [
   'calls.transcription_set',
   'calls.transcript_delete',
   'calls.brain_share_answer',
+  'calls.cancel',
+  'calls.reschedule',
 ] as const
 
 export const CALLS_TOOL_NAMES = [
@@ -20,6 +22,8 @@ export const CALLS_TOOL_NAMES = [
   'calls.end',
   'calls.schedule',
   'calls.invite_guests',
+  'calls.cancel',
+  'calls.reschedule',
   'calls.remove_guest',
   'calls.brain_set',
   'calls.transcription_set',

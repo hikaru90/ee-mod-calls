@@ -21,7 +21,12 @@ import { CALLS_MODULE_ID } from './manifest'
 
 export type CallsToolDeps = { service: () => Promise<CallsService> }
 
-const listInput = z.object({ limit: z.number().int().min(1).max(200).optional() }).strict()
+const listInput = z
+  .object({
+    limit: z.number().int().min(1).max(200).optional(),
+    include_cancelled: z.boolean().optional().describe('also list meetings that were called off (calls.cancel); left out by default'),
+  })
+  .strict()
 const startInput = z
   .object({
     context_kind: z.enum(['dm', 'channel', 'meeting']),
@@ -94,6 +99,14 @@ const scheduleInput = z
   .strict()
 const inviteInput = z
   .object({ call_id: z.string().min(1), guests: emails, time_zone: timeZone })
+  .strict()
+const rescheduleInput = z
+  .object({
+    call_id: z.string().min(1),
+    starts_at: z.string().datetime({ offset: true }).describe('the new start (ISO time)'),
+    duration_minutes: z.number().int().positive().describe('the new length in minutes'),
+    time_zone: timeZone,
+  })
   .strict()
 const removeGuestInput = z
   .object({ call_id: z.string().min(1), guest_id: z.string().min(1) })
@@ -169,7 +182,8 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       permission: { roles: ['admin', 'member', 'agent'] },
       handler: async (ctx, input) => {
         const svc = await service()
-        const calls = await svc.list(actorOf(ctx), listInput.parse(input).limit)
+        const i = listInput.parse(input)
+        const calls = await svc.list(actorOf(ctx), i.limit, { includeCancelled: i.include_cancelled === true })
         if (ctx.principal.kind !== 'human') return { calls }
         return { calls, summaries: await svc.recapsForList(ctx.principal.id, calls) }
       },
@@ -265,6 +279,43 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
         const i = inviteInput.parse(input)
         return (await service()).inviteGuests(personOf(ctx), i.call_id, {
           guests: i.guests,
+          timeZone: i.time_zone,
+        })
+      },
+    },
+    {
+      name: 'calls.cancel',
+      module: CALLS_MODULE_ID,
+      summary:
+        'Call off a planned meeting you set up, before anyone joined: it leaves every upcoming list (calls.list leaves it out unless include_cancelled), invited colleagues get a notification and guests an email. A meeting that already started or is over is refused (end it with calls.end).',
+      auditClass: 'external',
+      approvalRisk: 'external',
+      activity: (input: z.infer<typeof callInput>, output: unknown) => {
+        const call = (output as { call?: CallDto } | undefined)?.call
+        return call ? `Called off the meeting ${calledWhat(call)}` : `Tried to call off meeting ${input.call_id}`
+      },
+      inputSchema: callInput,
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx, input) => (await service()).cancel(personOf(ctx), callInput.parse(input).call_id),
+    },
+    {
+      name: 'calls.reschedule',
+      module: CALLS_MODULE_ID,
+      summary:
+        'Move a planned meeting you set up to a new time (starts_at, duration_minutes). Room, people, guests and agenda stay; invited colleagues get a notification, each guest the invitation again with the new time and a new personal link (the old one stops working).',
+      auditClass: 'external',
+      approvalRisk: 'external',
+      activity: (input: z.infer<typeof rescheduleInput>, output: unknown) => {
+        const call = (output as { call?: CallDto } | undefined)?.call
+        return call ? `Moved the meeting ${calledWhat(call)} to ${input.starts_at}` : `Tried to move meeting ${input.call_id}`
+      },
+      inputSchema: rescheduleInput,
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx, input) => {
+        const i = rescheduleInput.parse(input)
+        return (await service()).reschedule(personOf(ctx), i.call_id, {
+          startsAt: new Date(i.starts_at),
+          durationMinutes: i.duration_minutes,
           timeZone: i.time_zone,
         })
       },

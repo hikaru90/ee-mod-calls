@@ -16,6 +16,7 @@ import {
   presenceOf,
   privacyOf,
   speechOf,
+  timeOf,
   toolErrorCode,
   chatImagesOf,
   type OfficialModuleContext,
@@ -113,6 +114,19 @@ const liveRing = (ctx: OfficialModuleContext): CallRingNotice => ({
     await eachPerson(userIds, async (u) => {
       if (!(await settings.callWaitingAlertsEnabled(u)) || tracker.get(u).doNotDisturb) return
       await ctx.push.toPerson(u, waitingNotification(call, u, await ctx.people.uiLocale(u)))
+    })
+  },
+  /**
+   * A planned meeting told to its colleagues on their devices (wish 82d4a652: added to it; moved;
+   * called off), in their own language. A person without a device with notifications on is skipped:
+   * the SDK has no way yet for a module to put an item in the bell (reported to the core).
+   */
+  async meeting({ kind, call, userIds }) {
+    const { meetingNotification } = await import('./ring-push')
+    await eachPerson(userIds, async (u) => {
+      const locale = await ctx.people.uiLocale(u)
+      const zone = await timeOf(ctx).zoneOf(u)
+      await ctx.push.toPerson(u, meetingNotification(kind, call, locale, zone))
     })
   },
 })
@@ -215,6 +229,7 @@ export function callsService(ports: CallsPorts, ctx: OfficialModuleContext = cal
       ring: liveRing(ctx),
       agendaJudge: liveAgendaJudge(ctx),
       interactions: reporter,
+      zoneOf: (userId) => timeOf(ctx).zoneOf(userId),
     })
     const sweep = setInterval(() => {
       service.expireRinging().catch((err) => console.error('[calls] ring-timeout sweep failed', err))

@@ -46,6 +46,28 @@ export function callsSchedulerPort(): CallsScheduler {
         throw err
       }
     },
+    async reschedule(userId, callId, input) {
+      const calls = await service()
+      const { CallsError } = await import('./errors')
+      try {
+        await calls.reschedule(userId, callId, input)
+        return { ok: true }
+      } catch (err) {
+        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.message }
+        throw err
+      }
+    },
+    async cancel(userId, callId) {
+      const calls = await service()
+      const { CallsError } = await import('./errors')
+      try {
+        await calls.cancel(userId, callId)
+        return { ok: true }
+      } catch (err) {
+        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.message }
+        throw err
+      }
+    },
     async canJoin(userId, callId) {
       const calls = await service()
       const { CallsError } = await import('./errors')

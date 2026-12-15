@@ -1,4 +1,5 @@
 import type { CallDto } from './published/wire'
+import type { MeetingNoticeKind } from './service'
 import { callPath } from './published/call-tab'
 import { inTheRoom } from './published/waiting'
 
@@ -58,5 +59,37 @@ export function waitingNotification(call: CallDto, me: string, locale: RingLocal
     url,
     tag: waitingTag(call.id),
     actions: [{ action: 'join', title: t.join, url }],
+  }
+}
+
+/** A planned meeting's notice to a colleague: one per call and kind (its own tag, never sticky). */
+export const meetingTag = (callId: string, kind: MeetingNoticeKind) => `call-meeting-${kind}-${callId}`
+
+const MEETING = {
+  en: {
+    added: (host: string) => `${host} added you to a meeting`,
+    moved: (host: string) => `${host} moved a meeting`,
+    cancelled: (host: string) => `${host} called off a meeting`,
+    locale: 'en-GB',
+  },
+  de: {
+    added: (host: string) => `${host} hat dich zu einem Meeting eingeladen`,
+    moved: (host: string) => `${host} hat ein Meeting verschoben`,
+    cancelled: (host: string) => `${host} hat ein Meeting abgesagt`,
+    locale: 'de-DE',
+  },
+} as const
+
+/** "Added you / moved / called off": the meeting's title and its time in the person's own zone; opens the call (Calls, for one called off). */
+export function meetingNotification(kind: MeetingNoticeKind, call: CallDto, locale: RingLocale, timeZone: string) {
+  const t = MEETING[locale]
+  const when = call.scheduledStart
+    ? new Intl.DateTimeFormat(t.locale, { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(call.scheduledStart))
+    : null
+  return {
+    title: t[kind](call.startedByName),
+    body: when ? `${call.title} · ${when}` : call.title,
+    url: kind === 'cancelled' ? '/calls' : callPath(call.id),
+    tag: meetingTag(call.id, kind),
   }
 }

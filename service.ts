@@ -63,6 +63,7 @@ import {
   guestLinkStatus,
   guestSlot,
   guestWindow,
+  cancellationEmail,
   hashGuestToken,
   invitationEmail,
   newGuestToken,
@@ -77,6 +78,7 @@ import { mintGuestToken, mintRoomToken, type LiveKitConfig, type RoomControl } f
 import {
   accept,
   addGuests,
+  cancelMeeting,
   decline,
   expireWindow,
   forceEnd,
@@ -91,6 +93,8 @@ import {
   left,
   nameGuest,
   newCall,
+  reissueGuestLinks,
+  rescheduleMeeting,
   revokeGuest,
   RING_TIMEOUT_MS,
   setTranscribe,
@@ -187,6 +191,8 @@ export type CallsDeps = {
    * callsReporter over interactionsOf(ctx) in the live wiring).
    */
   interactions: CallInteractionsSink
+  /** The organiser's time zone (theirs, else the company's): a called-off meeting's mail names its time in it (timeOf(ctx).zoneOf live). */
+  zoneOf: (userId: string) => Promise<string>
   now?: () => Date
   newId?: () => string
 }
@@ -209,7 +215,14 @@ export type CallRingNotice = {
   stopped(input: { callId: string; userIds: string[] }): Promise<void>
   /** Wish round 12-10: people are in a scheduled call these invitees have not joined (once per call per person). */
   waiting(input: { call: CallDto; userIds: string[] }): Promise<void>
+  /**
+   * A planned meeting, told to its invited colleagues (never to whoever did it): they were added to it
+   * (wish 82d4a652), it moved to a new time (calls.reschedule), or it was called off (calls.cancel).
+   */
+  meeting(input: { kind: MeetingNoticeKind; call: CallDto; userIds: string[] }): Promise<void>
 }
+
+export type MeetingNoticeKind = 'added' | 'moved' | 'cancelled'
 
 /**
  * One chunk of someone's microphone → its text ("" = no speech). `userId` is
@@ -774,6 +787,46 @@ export function createCallsService(d: CallsDeps) {
     }
   }
 
+  /** A meeting notice to its invited colleagues other than `by` (logged, never thrown: the change stands). */
+  async function noticeMeeting(kind: MeetingNoticeKind, rec: CallRecord, by: string, only?: string[]): Promise<void> {
+    const userIds = (only ?? rec.participants.map((p) => p.userId)).filter((u) => u !== by && !u.startsWith('guest:'))
+    if (userIds.length === 0) return
+    try {
+      await d.ring.meeting({ kind, call: dto(rec, await peopleById()), userIds })
+    } catch (err) {
+      console.error(`[calls] ${kind} notice for call ${rec.call.id} failed`, err)
+    }
+  }
+
+  /** One mail per guest whose link still works; a failure is logged per guest and reported back. */
+  async function mailGuests(
+    rec: CallRecord,
+    host: { name: string; email: string },
+    build: (g: Guest) => { subject: string; text: string; html: string },
+  ): Promise<{ mailed: number; failed: string[] }> {
+    const guests = rec.guests.filter((g) => !g.revokedAt)
+    if (guests.length === 0 || !(await d.mail.isConfigured())) return { mailed: 0, failed: [] }
+    let mailed = 0
+    const failed: string[] = []
+    for (const g of guests) {
+      try {
+        await d.mail.send({ to: g.email, ...build(g), replyTo: host.email })
+        mailed++
+      } catch (err) {
+        console.error('[calls] a guest mail was not sent', { callId: rec.call.id, guestId: g.id, err })
+        failed.push(g.email)
+      }
+    }
+    return { mailed, failed }
+  }
+
+  /** A planned meeting its organiser may change (move, call off): theirs, else refused. */
+  async function organised(userId: string, id: string): Promise<CallRecord> {
+    const rec = await visible(userId, id)
+    if (rec.call.startedBy !== userId) throw new CallsError('forbidden', 'only the person who set up the meeting can move or call it off')
+    return rec
+  }
+
   async function mutate(id: string, change: (rec: CallRecord) => CallRecord): Promise<CallRecord> {
     const out = await d.store.mutate(id, change)
     if (!out) throw new CallsError('not_found', 'call not found')
@@ -820,6 +873,7 @@ export function createCallsService(d: CallsDeps) {
     guests: Guest[],
     links: Map<string, string>,
     timeZone: string,
+    opts: { rescheduled?: boolean } = {},
   ): Promise<{ invitations: GuestInvitation[]; mailConfigured: boolean }> {
     const mailConfigured = await d.mail.isConfigured()
     const companyName = await d.companyName()
@@ -838,6 +892,7 @@ export function createCallsService(d: CallsDeps) {
         timeZone,
         url,
         external: rec.call.externalUrl !== null,
+        rescheduled: opts.rescheduled === true,
       })
       try {
         await d.mail.send({ to: g.email, ...mail, replyTo: host.email })
@@ -1135,14 +1190,16 @@ export function createCallsService(d: CallsDeps) {
     },
 
     /** A person's calls (newest first); the agent's: the meetings it started. */
-    async list(actor: Actor, limit = LIST_LIMIT): Promise<CallDto[]> {
+    async list(actor: Actor, limit = LIST_LIMIT, opts: { includeCancelled?: boolean } = {}): Promise<CallDto[]> {
       const n = Math.min(Math.max(limit, 1), 200)
       const people = await peopleFor(actor.kind === 'user' ? actor.userId : actor.id)
-      if (actor.kind === 'agent') return (await d.store.listStartedBy(actor.id, n)).map((r) => dto(r, people))
+      // A meeting called off (calls.cancel, wish 20c4a0ab) is gone from the list unless asked for.
+      const shown = (r: CallRecord) => opts.includeCancelled === true || r.call.state !== 'cancelled'
+      if (actor.kind === 'agent') return (await d.store.listStartedBy(actor.id, n)).filter(shown).map((r) => dto(r, people))
       const out: CallDto[] = []
       // History is the calls I was in: one I joined stays mine even when the conversation's access
       // changed since (round 12-10 — calls with outside people dropped out of the list).
-      for (const r of await d.store.listForUser(actor.userId, n)) if ((await d.directory.role(actor.userId)) && (joinedIt(r, actor.userId) || (await eligible(actor.userId, r)))) out.push(dto(r, people))
+      for (const r of await d.store.listForUser(actor.userId, n)) if (shown(r) && (await d.directory.role(actor.userId)) && (joinedIt(r, actor.userId) || (await eligible(actor.userId, r)))) out.push(dto(r, people))
       return out
     },
 
@@ -1221,6 +1278,9 @@ export function createCallsService(d: CallsDeps) {
       const res = await d.store.insert(rec)
       if (!res.ok) throw new Error(`calls: a meeting insert was refused as a context clash (${id})`)
       await noticeRing(null, rec)
+      // Wish 82d4a652: each colleague added is told (a call that rings for them now already did).
+      const rung = new Set(ringsFor(rec, now()))
+      await noticeMeeting('added', rec, host.id, invitees.filter((u) => !rung.has(u)))
       const sent = await sendInvitations(rec, host, guests, links, timeZone)
       const calendar = input.fromCalendarEvent
         ? undefined
@@ -1270,6 +1330,58 @@ export function createCallsService(d: CallsDeps) {
       const p = after.participants.find((x) => x.userId === guestIdentity(guestId))
       if (p && inRoom(p) && !after.call.externalUrl) await d.rooms.removeParticipant(after.call.roomName, guestIdentity(guestId))
       return dto(after, await peopleFor(userId))
+    },
+
+    /**
+     * calls.cancel (wish 20c4a0ab): the organiser calls off a planned meeting nobody joined yet. It
+     * leaves every upcoming list (and calls.list unless asked for); invited colleagues get a
+     * notification, guests a mail. A meeting that already started or is over: conflict.
+     */
+    async cancel(userId: string, id: string): Promise<{ call: CallDto; guestsMailed: number; guestsNotMailed: string[] }> {
+      const rec = await organised(userId, id)
+      const host = await hostOf(userId)
+      const after = await mutate(id, (r) => cancelMeeting(r, now()))
+      await noticeMeeting('cancelled', after, userId)
+      const timeZone = await d.zoneOf(userId)
+      const companyName = await d.companyName()
+      const slot = guestSlot(rec.call)
+      const mails = await mailGuests(after, host, () =>
+        cancellationEmail({ companyName, hostName: host.name, title: after.call.title, start: slot.start, end: slot.end, timeZone }),
+      )
+      return { call: dto(after, await peopleFor(userId)), guestsMailed: mails.mailed, guestsNotMailed: mails.failed }
+    },
+
+    /**
+     * calls.reschedule: the organiser moves a planned meeting to a new slot. Room, people, guests and
+     * agenda stay; each guest gets the invitation again with the new time and a new personal link
+     * (the old one stops working: only its hash was kept), each invited colleague a notification.
+     */
+    async reschedule(
+      userId: string,
+      id: string,
+      input: { startsAt: Date; durationMinutes: number; timeZone: unknown },
+    ): Promise<{ call: CallDto; invitations: GuestInvitation[]; mailConfigured: boolean }> {
+      const before = await organised(userId, id)
+      const host = await hostOf(userId)
+      const timeZone = parseTimeZone(input.timeZone)
+      const window = scheduleOf({ startsAt: input.startsAt, durationMinutes: input.durationMinutes }, now())
+      // New links for every guest whose link still works (an external meeting's link is the provider's).
+      const tokens = new Map<string, string>()
+      const hashes = new Map<string, string>()
+      for (const g of before.guests) {
+        if (g.revokedAt) continue
+        const t = newGuestToken()
+        tokens.set(g.id, t.token)
+        hashes.set(g.id, t.tokenHash)
+      }
+      const after = await mutate(id, (r) => reissueGuestLinks(rescheduleMeeting(r, window), hashes))
+      await noticeMeeting('moved', after, userId)
+      const links = new Map<string, string>()
+      let origin: string | null = null
+      for (const [guestId, token] of tokens) links.set(guestId, after.call.externalUrl ?? guestJoinUrl((origin ??= await d.origin()), token))
+      const live = after.guests.filter((g) => tokens.has(g.id))
+      const sent = await sendInvitations(after, host, live, links, timeZone, { rescheduled: true })
+      return { call: dto(after, await peopleFor(userId)), ...sent }
     },
 
     /** What the public guest page shows for a link (unknown links: not_found). */

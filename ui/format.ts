@@ -111,6 +111,8 @@ export function historyOf(call: CallDto, me: string): CallHistory {
       return direction === 'outgoing' ? out('No answer', 'muted') : out('Missed', 'missed')
     case 'declined':
       return direction === 'outgoing' ? out('Declined', 'muted') : out('You declined', 'muted')
+    case 'cancelled':
+      return out('Called off', 'muted')
     case 'ended': {
       if (direction === 'incoming' && mine && mine.joinedAt === null) {
         return mine.response === 'declined' ? out('You declined', 'muted') : out('Missed', 'missed')

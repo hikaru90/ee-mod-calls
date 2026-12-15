@@ -137,13 +137,14 @@ export function dbCallsStore(db: CallsDb): CallsStore {
         const [before] = await withParticipants(tx, [row])
         const after = change(structuredClone(before))
         if (sameRecord(before, after)) return { before, after }
-        await tx.update(calls).set({ state: after.call.state, endedAt: after.call.endedAt, title: after.call.title, transcriptionOffBy: after.call.transcriptionOffBy, agenda: after.call.agenda }).where(eq(calls.id, id))
+        await tx.update(calls).set({ state: after.call.state, endedAt: after.call.endedAt, title: after.call.title, transcriptionOffBy: after.call.transcriptionOffBy, agenda: after.call.agenda, scheduledStart: after.call.scheduledStart, scheduledEnd: after.call.scheduledEnd }).where(eq(calls.id, id))
         // Guests before participants: a new guest's row exists before its participant row.
         for (const g of after.guests) {
           const was = before.guests.find((x) => x.id === g.id)
           if (!was) await tx.insert(callGuests).values(g)
-          else if (was.displayName !== g.displayName || was.revokedAt?.getTime() !== g.revokedAt?.getTime()) {
-            await tx.update(callGuests).set({ displayName: g.displayName, revokedAt: g.revokedAt }).where(eq(callGuests.id, g.id))
+          else if (was.displayName !== g.displayName || was.revokedAt?.getTime() !== g.revokedAt?.getTime() || was.tokenHash !== g.tokenHash) {
+            // tokenHash: a moved meeting's guests get new links (calls.reschedule).
+            await tx.update(callGuests).set({ displayName: g.displayName, revokedAt: g.revokedAt, tokenHash: g.tokenHash }).where(eq(callGuests.id, g.id))
           }
         }
         for (const p of after.participants) {

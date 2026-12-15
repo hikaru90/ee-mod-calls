@@ -152,6 +152,8 @@ export type InvitationInput = {
   external: boolean
   /** A call that is on right now (no booked slot): the email says so instead of a time. */
   onNow?: boolean
+  /** The meeting moved (calls.reschedule): the mail says so, with the new time and the new link. */
+  rescheduled?: boolean
 }
 
 /** The invitation a guest receives (plain words; times in the host's zone, named). */
@@ -165,13 +167,39 @@ export function invitationEmail(i: InvitationInput): { subject: string; text: st
     : i.onNow
       ? 'Join in your browser — no account, no install. The link is personal and works while the call is on:'
       : 'Join in your browser — no account, no install. The link is personal and works from 15 minutes before the start until 15 minutes after the end:'
-  const subject = `${i.hostName} invited you to a video call: ${i.title}`
-  const text = `${from} invited you to a video call.\n\n${i.title}\n${when}\n\n${how}\n${i.url}\n`
+  const subject = i.rescheduled ? `New time: ${i.title} (video call with ${i.hostName})` : `${i.hostName} invited you to a video call: ${i.title}`
+  const intro = i.rescheduled ? `${from} moved the video call to a new time.` : `${from} invited you to a video call.`
+  // A moved meeting comes with a new personal link: the one in the earlier invitation no longer works.
+  const relink = i.rescheduled && !i.external ? 'This link replaces the one in the earlier invitation.' : null
+  const text = `${intro}\n\n${i.title}\n${when}\n\n${how}\n${i.url}\n${relink ? `\n${relink}\n` : ''}`
   const html =
-    `<p>${escapeHtml(from)} invited you to a video call.</p>` +
+    `<p>${escapeHtml(intro)}</p>` +
     `<p><strong>${escapeHtml(i.title)}</strong><br>${escapeHtml(when)}</p>` +
     `<p>${escapeHtml(how)}</p>` +
     `<p><a href="${escapeHtml(i.url)}">Join the call</a></p>` +
-    `<p style="color:#666;font-size:12px">${escapeHtml(i.url)}</p>`
+    `<p style="color:#666;font-size:12px">${escapeHtml(i.url)}</p>` +
+    (relink ? `<p>${escapeHtml(relink)}</p>` : '')
+  return { subject, text, html }
+}
+
+/** A planned meeting its organiser called off (calls.cancel): what each guest receives. */
+export function cancellationEmail(i: {
+  companyName: string | null
+  hostName: string
+  title: string
+  start: Date
+  end: Date
+  timeZone: string
+}): { subject: string; text: string; html: string } {
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: i.timeZone, dateStyle: 'full' }).format(i.start)
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: i.timeZone, hour: '2-digit', minute: '2-digit' })
+  const when = `${day}, ${time.format(i.start)}–${time.format(i.end)} (${i.timeZone})`
+  const from = i.companyName ? `${i.hostName} (${i.companyName})` : i.hostName
+  const subject = `Cancelled: ${i.title} (video call with ${i.hostName})`
+  const text = `${from} called off the video call.\n\n${i.title}\n${when}\n\nYour link to it no longer works.\n`
+  const html =
+    `<p>${escapeHtml(from)} called off the video call.</p>` +
+    `<p><strong>${escapeHtml(i.title)}</strong><br>${escapeHtml(when)}</p>` +
+    `<p>Your link to it no longer works.</p>`
   return { subject, text, html }
 }

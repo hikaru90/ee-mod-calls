@@ -170,6 +170,7 @@ describe('historyOf (the calls page, as one person sees a call)', () => {
 
   it('missed: "Missed" for the person called, "No answer" for the caller', () => {
     const missed = { ...base, state: 'missed' as const, answeredAt: null }
+    expect(historyOf({ ...base, state: 'cancelled' as const, answeredAt: null }, 'ben')).toMatchObject({ outcome: 'Called off', tone: 'muted' })
     expect(historyOf(missed, 'ben')).toMatchObject({ outcome: 'Missed', tone: 'missed' })
     expect(historyOf(missed, 'ann')).toMatchObject({ outcome: 'No answer', tone: 'muted' })
   })

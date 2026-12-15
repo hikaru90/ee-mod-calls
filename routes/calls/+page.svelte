@@ -18,6 +18,7 @@
     CallRequestError,
     brainClient,
     callsClient,
+    meetingsClient,
     problemOf,
     shownProblemOf,
     type CallDto,
@@ -194,6 +195,31 @@
   // ── Guests of a meeting I set up ─────────────────────────────────────────
   let guestsOf = $state<CallDto | null>(null)
   const hosting = (c: CallDto) => c.startedBy === data.me && c.scheduledEnd !== null
+  /** A planned meeting I set up that nobody joined yet: I may call it off (calls.cancel). */
+  const cancellable = (c: CallDto) =>
+    hosting(c) && c.state === 'scheduled' && !c.participants.some((p) => p.joinedAt !== null)
+  const meetings = meetingsClient()
+  let cancelOf = $state<CallDto | null>(null)
+  let cancelling = $state(false)
+  let cancelError = $state<ShownError | null>(null)
+  function askCancel(c: CallDto) {
+    cancelError = null
+    cancelOf = c
+  }
+  async function confirmCancel() {
+    if (!cancelOf) return
+    cancelling = true
+    cancelError = null
+    try {
+      await meetings.cancel(cancelOf.id)
+      cancelOf = null
+      void invalidate(CALLS_DEPENDENCY)
+    } catch (err) {
+      cancelError = shownProblemOf(err)
+    } finally {
+      cancelling = false
+    }
+  }
   const whenFmt = new Intl.DateTimeFormat(undefined, {
     weekday: 'short',
     day: 'numeric',
@@ -288,6 +314,14 @@
                   : m.calls_list_guests()}</Button
               >
             {/if}
+{#if cancellable(c)}
+              <Button
+                size="sm"
+                variant="ghost"
+                onclick={() => askCancel(c)}
+                data-testid="calls-cancel">{m.calls_list_cancel()}</Button
+              >
+            {/if}
             <Button
               size="sm"
               class="bg-emerald-600 text-white hover:bg-emerald-700"
@@ -341,6 +375,14 @@
                 variant="outline"
                 onclick={() => (guestsOf = c)}
                 data-testid="calls-guests">{m.calls_list_guests()}</Button
+              >
+            {/if}
+            {#if cancellable(c)}
+              <Button
+                size="sm"
+                variant="ghost"
+                onclick={() => askCancel(c)}
+                data-testid="calls-cancel">{m.calls_list_cancel()}</Button
               >
             {/if}
           </li>
@@ -487,5 +529,31 @@
         />
       {/key}
     {/if}
+  </Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={cancelOf !== null} onOpenChange={(o) => !o && !cancelling && (cancelOf = null)}>
+  <Dialog.Content class="max-w-md">
+    <Dialog.Header>
+      <Dialog.Title>{m.calls_list_cancel_title()}</Dialog.Title>
+      <Dialog.Description>{m.calls_list_cancel_body({ title: cancelOf?.title ?? '' })}</Dialog.Description>
+    </Dialog.Header>
+    {#if cancelError}<ErrorNotice
+        testid="calls-cancel-error"
+        error={cancelError.error}
+        agent={cancelError.agent}
+        attempted="Calling off a meeting from /calls"
+      />{/if}
+    <div class="flex justify-end gap-2">
+      <Button variant="outline" disabled={cancelling} onclick={() => (cancelOf = null)}
+        >{m.calls_list_cancel_keep()}</Button
+      >
+      <Button
+        variant="destructive"
+        disabled={cancelling}
+        onclick={confirmCancel}
+        data-testid="calls-cancel-confirm">{m.calls_list_cancel_confirm()}</Button
+      >
+    </div>
   </Dialog.Content>
 </Dialog.Root>

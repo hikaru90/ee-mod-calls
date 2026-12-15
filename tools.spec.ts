@@ -31,6 +31,9 @@ describe('calls.* tools', () => {
       auditClass: 'external',
       approvalRisk: 'external',
     })
+    // Calling off and moving a meeting mail its guests (wish 20c4a0ab, f44d2867).
+    expect(tool('calls.cancel')).toMatchObject({ auditClass: 'external', approvalRisk: 'external' })
+    expect(tool('calls.reschedule')).toMatchObject({ auditClass: 'external', approvalRisk: 'external' })
     expect(tool('calls.brain_recap').auditClass).toBe('read')
     expect(tool('calls.list').auditClass).toBe('read')
     expect(tool('calls.start')).toMatchObject({ auditClass: 'mutate', approvalRisk: 'internal' })
