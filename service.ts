@@ -1,5 +1,6 @@
 import type { CallContextPort, CallLogPort } from './context-port'
 import { randomUUID } from 'node:crypto'
+import { recapTodoDto, type RecapTodo, type RecapTodoDto, type RecapTodoStore } from './recap-todos'
 import type {
   TranscriptSegmentDto,
   CallChatMessageDto,
@@ -166,6 +167,8 @@ export type CallsDeps = {
   brain: CallBrain
   /** The Brain's answers, private to their askers until shared. */
   brainAnswers: BrainAnswerStore
+  /** A recap's to-dos, read out of it once ("Todos übernehmen", ./recap-todos.ts). */
+  recapTodos: RecapTodoStore
   /** The call's chat (./chat.ts): what the people in it write to each other. */
   chat: CallChatStore
   /** Wish 1f63200c: places a call set up here in its host's calendar (Calendar's port in the live wiring). */
@@ -589,6 +592,25 @@ export function createCallsService(d: CallsDeps) {
       throw new CallsError('not_found', 'call not found')
     }
     return rec
+  }
+
+  /**
+   * The current recap's to-dos, read out of it on the first ask after it was written (the model
+   * writes the list, ./brain.ts recapTodoMessages) and kept, so every reader sees the same list.
+   */
+  async function currentRecapTodos(userId: string, id: string): Promise<{ recap: string; todos: RecapTodo[] }> {
+    await brainMember(userId)
+    const rec = await recapReadable(userId, id)
+    const recap = (await d.brainAnswers.callRecaps([id])).get(id)
+    if (recap === undefined) throw new CallsError('conflict', 'This call has no summary yet')
+    const kept = await d.recapTodos.list(id, recap)
+    if (kept !== null) return { recap, todos: kept }
+    const texts = await d.brain.recapTodos({ userId, callTitle: rec.call.title, recap })
+    await d.recapTodos.save(id, recap, texts.map((text) => ({ id: newId(), text })))
+    // Kept by this request or by one that read them at the same time; none: the recap was rewritten meanwhile.
+    const read = await d.recapTodos.list(id, recap)
+    if (read === null) throw new CallsError('conflict', 'The summary was just rewritten. Open its to-dos again.')
+    return { recap, todos: read }
   }
 
   async function allChat(callId: string): Promise<ChatMessage[]> {
@@ -1841,6 +1863,54 @@ export function createCallsService(d: CallsDeps) {
       const rec = await recapReadable(userId, id)
       const kept = await d.brainAnswers.callRecaps([id])
       return { callId: id, title: rec.call.title, recap: kept.get(id) ?? null }
+    },
+
+    /**
+     * "Todos übernehmen" (owner, 2026-12-15): the to-dos of a call's shared recap, for whoever may
+     * read it — each free, mine, or someone else's task already.
+     */
+    async recapTodos(userId: string, id: string): Promise<{ callId: string; todos: RecapTodoDto[] }> {
+      const { todos } = await currentRecapTodos(userId, id)
+      return { callId: id, todos: todos.map((t) => recapTodoDto(t, userId)) }
+    },
+
+    /**
+     * Takes these to-dos of the recap: each becomes my own task through `createTask` (Memory's
+     * memory.create_task, run as me). One someone took first is skipped and named in `alreadyTaken`;
+     * a task that could not be made gives its to-do back and fails loud (the ones made before stay).
+     */
+    async takeRecapTodos(
+      userId: string,
+      id: string,
+      todoIds: string[],
+      createTask: (title: string) => Promise<{ taskId: string }>,
+    ): Promise<{ callId: string; taken: { todoId: string; taskId: string }[]; alreadyTaken: string[]; todos: RecapTodoDto[] }> {
+      const ids = [...new Set(todoIds)]
+      if (ids.length === 0) throw new CallsError('invalid', 'Pick at least one to-do')
+      const { recap, todos } = await currentRecapTodos(userId, id)
+      const unknown = ids.filter((t) => !todos.some((x) => x.id === t))
+      if (unknown.length > 0) throw new CallsError('not_found', 'No such to-do in this summary (it may have been rewritten).')
+      const taken: { todoId: string; taskId: string }[] = []
+      const alreadyTaken: string[] = []
+      for (const todoId of ids) {
+        const claimed = await d.recapTodos.take(id, todoId, userId, now())
+        if (!claimed) {
+          alreadyTaken.push(todoId)
+          continue
+        }
+        let taskId: string
+        try {
+          ;({ taskId } = await createTask(claimed.text))
+        } catch (err) {
+          await d.recapTodos.release(todoId, userId)
+          throw err
+        }
+        await d.recapTodos.setTask(todoId, taskId)
+        taken.push({ todoId, taskId })
+      }
+      // Rewritten meanwhile: the list read before, with what was taken just now.
+      const after = (await d.recapTodos.list(id, recap)) ?? todos.map((t) => (taken.some((x) => x.todoId === t.id) ? { ...t, takenBy: userId, taskId: taken.find((x) => x.todoId === t.id)!.taskId } : t))
+      return { callId: id, taken, alreadyTaken, todos: after.map((t) => recapTodoDto(t, userId)) }
     },
 
     /**

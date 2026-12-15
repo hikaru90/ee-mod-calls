@@ -5,6 +5,8 @@
   import { ErrorNotice } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import { m } from './m'
+  import RecapTodos from './recap-todos.svelte'
+  import { recapTodosClient, type RecapTodosClient } from './recap-todos-client'
 
   /**
    * A /calls row's summary (wish 397dfda6): for whoever switched the Company
@@ -19,11 +21,14 @@
     recap: initial,
     kind = 'brain',
     client,
+    todosClient = recapTodosClient(),
   }: {
     callId: string
     recap: string | null
     kind?: 'brain' | 'transcript'
     client: Pick<BrainClient, 'brainRecap' | 'transcriptSummary'>
+    /** "To-dos übernehmen" under the open summary. */
+    todosClient?: RecapTodosClient
   } = $props()
 
   // svelte-ignore state_referenced_locally
@@ -66,6 +71,7 @@
       <p class="text-xs text-muted-foreground">
         {kind === 'brain' ? m.calls_row_from_brain() : m.calls_row_from_transcript()}
       </p>
+      <RecapTodos {callId} client={todosClient} />
     {/if}
   {:else}
     <button

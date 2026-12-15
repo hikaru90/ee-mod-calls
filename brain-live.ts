@@ -1,5 +1,7 @@
-import { brainAnswersOf, companyOf, EmptyReplyError, type OfficialModuleContext } from 'eigen-sdk/official'
-import { brainAnswerMessages, brainRecapMessages, type CallBrain } from './brain'
+import { brainAnswersOf, companyOf, EmptyReplyError, parseLlmJsonPayload, type OfficialModuleContext } from 'eigen-sdk/official'
+import { z } from 'zod'
+import { brainAnswerMessages, brainRecapMessages, recapTodoMessages, type CallBrain } from './brain'
+import { MAX_RECAP_TODO_CHARS, MAX_RECAP_TODOS } from './recap-todos'
 
 /**
  * The live Company Brain (./brain.ts): the assistant's server-side answer
@@ -31,7 +33,7 @@ export type LiveBrainDeps = {
   /** The language a person reads generated text in (user_preference.preferred_language). */
   language: (userId: string) => Promise<string>
   /** The gateway's chat completion (llmChatCompletion). */
-  complete: (input: { userId: string; messages: ChatMessage[]; temperature: number; task: string; contentOrigin: 'memory' }) => Promise<unknown>
+  complete: (input: { userId: string; messages: ChatMessage[]; temperature: number; task: string; contentOrigin: 'memory'; responseFormat?: 'json_object' }) => Promise<unknown>
   /** Refuses a text in a script the language is not written in (the gateway's output-language rule). */
   assertOutputScript: (text: string, opts: { language: string; what: string; source?: string }) => string
 }
@@ -99,8 +101,40 @@ export function createLiveBrain(d: LiveBrainDeps): CallBrain {
           source: [input.callTitle, ...input.people, input.heard].join('\n'),
         })
       }),
+    recapTodos: (input) =>
+      asUser(input.userId, async () => {
+        const language = await d.language(input.userId)
+        // Billed under the summary's task: reading its to-dos is part of the call's summary.
+        for (let attempt = 1; attempt <= RECAP_TODO_ATTEMPTS; attempt++) {
+          const response = await d.complete({
+            userId: input.userId,
+            messages: recapTodoMessages(input, MAX_RECAP_TODOS, MAX_RECAP_TODO_CHARS),
+            temperature: 0,
+            task: 'calls.transcript_summary',
+            contentOrigin: 'memory',
+            responseFormat: 'json_object',
+          })
+          let todos: string[]
+          try {
+            todos = recapTodosReply.parse(parseLlmJsonPayload(replyText(response))).todos
+          } catch (err) {
+            if (err instanceof EmptyReplyError) throw err
+            // The kind of failure only: the message may quote the recap.
+            console.warn('[calls] a recap’s to-do list could not be used', { attempt, reason: err instanceof Error ? err.name : 'unknown' })
+            continue
+          }
+          d.assertOutputScript(todos.join('\n'), { language, what: 'call to-do list', source: [input.callTitle, input.recap].join('\n') })
+          return todos
+        }
+        throw new Error(`The AI’s to-do list for a call summary couldn’t be used (${RECAP_TODO_ATTEMPTS} tries).`)
+      }),
   }
 }
+
+const RECAP_TODO_ATTEMPTS = 3
+const recapTodosReply = z
+  .object({ todos: z.array(z.string().trim().min(1).max(MAX_RECAP_TODO_CHARS)).max(MAX_RECAP_TODOS) })
+  .strict()
 
 /**
  * Production wiring, all through the SDK context: the company's provider and the gateway's completion

@@ -27,6 +27,7 @@ import { callsContext } from './context'
 import * as schema from './schema'
 import type { CallsDb } from './schema'
 import { dbBrainAnswerStore } from './brain-db-store'
+import { dbRecapTodoStore } from './recap-todo-db-store'
 import { liveBrain } from './brain-live'
 import { CALLS_CHAT_NOTIFY_CHANNEL, chatSeqOf, dbChatStore } from './chat-db-store'
 import { CALLS_NOTIFY_CHANNEL, dbCallsStore } from './db-store'
@@ -209,6 +210,7 @@ const liveCallBrain = (ctx: OfficialModuleContext): CallBrain => {
   return {
     answer: (input) => brainCall(() => brain.answer(input)),
     recap: (input) => brainCall(() => brain.recap(input)),
+    recapTodos: (input) => brainCall(() => brain.recapTodos(input)),
   }
 }
 
@@ -226,6 +228,7 @@ export function callsService(ports: CallsPorts, ctx: OfficialModuleContext = cal
       speech: liveSpeech(ctx),
       brain: liveCallBrain(ctx),
       brainAnswers: dbBrainAnswerStore(db),
+      recapTodos: dbRecapTodoStore(db),
       chat: dbChatStore(db),
       chatImages: chatImagesOf(ctx),
       // Privacy mode, read fresh for each viewer (the core's rule: names shown, never stored, masked).

@@ -32,7 +32,8 @@ export function dbBrainAnswerStore(db: CallsDb): BrainAnswerStore {
       await db
         .insert(callRecaps)
         .values({ callId, writtenBy, recap, createdAt: at })
-        .onConflictDoUpdate({ target: callRecaps.callId, set: { recap, writtenBy, createdAt: at } })
+        // A rewritten recap has its to-dos read again (recap-todo-db-store.ts).
+        .onConflictDoUpdate({ target: callRecaps.callId, set: { recap, writtenBy, createdAt: at, todosReadAt: null } })
     },
     async callRecaps(callIds) {
       if (callIds.length === 0) return new Map()

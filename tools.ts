@@ -19,7 +19,11 @@ import { CALLS_MODULE_ID } from './manifest'
  * an agent on its own is refused.
  */
 
-export type CallsToolDeps = { service: () => Promise<CallsService> }
+export type CallsToolDeps = {
+  service: () => Promise<CallsService>
+  /** Memory's memory.create_task, run as the tool's caller (official.ts: ctx.registry). */
+  createTask: (ctx: ToolContext, title: string) => Promise<{ taskId: string }>
+}
 
 const listInput = z
   .object({
@@ -37,6 +41,12 @@ const startInput = z
   .strict()
 const endInput = z.object({ call_id: z.string().min(1) }).strict()
 const callInput = endInput
+const recapTodosTakeInput = z
+  .object({
+    call_id: z.string().min(1),
+    todo_ids: z.array(z.uuid()).min(1).max(50).describe('the to-dos to take (calls.recap_todos ids)'),
+  })
+  .strict()
 const emails = z
   .array(z.string().min(3))
   .min(1)
@@ -169,7 +179,7 @@ const invited = (out: unknown) =>
 const calledWhat = (call: CallDto | undefined) => (call ? call.title : 'a call')
 
 export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
-  const { service } = opts
+  const { service, createTask } = opts
   return [
     {
       name: 'calls.list',
@@ -432,6 +442,34 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       permission: { roles: ['admin', 'member', 'agent'] },
       handler: async (ctx, input) =>
         (await service()).callRecap(personOf(ctx), callInput.parse(input).call_id),
+    },
+    {
+      name: 'calls.recap_todos',
+      module: CALLS_MODULE_ID,
+      summary:
+        'The to-dos of a call’s shared recap (for whoever may read the recap, calls.recap_get), read out of it on the first ask and kept: each with `taken` null (free), "me" (my task, `taskId`) or "other" (someone made a task of it). Take them with calls.recap_todos_take.',
+      auditClass: 'read',
+      inputSchema: callInput,
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx, input) =>
+        (await service()).recapTodos(personOf(ctx), callInput.parse(input).call_id),
+    },
+    {
+      name: 'calls.recap_todos_take',
+      module: CALLS_MODULE_ID,
+      summary:
+        'Take to-dos of a call’s shared recap (calls.recap_todos ids): each becomes the person’s own task (memory.create_task as them; tasks.assign hands one on). One someone already took is skipped and listed in `alreadyTaken`.',
+      auditClass: 'mutate',
+      activity: (input: z.infer<typeof recapTodosTakeInput>, output: unknown) => {
+        const n = (output as { taken?: unknown[] } | undefined)?.taken?.length ?? input.todo_ids.length
+        return `Took ${n} to-do${n === 1 ? '' : 's'} of a call’s summary as tasks`
+      },
+      inputSchema: recapTodosTakeInput,
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx, input) => {
+        const i = recapTodosTakeInput.parse(input)
+        return (await service()).takeRecapTodos(personOf(ctx), i.call_id, i.todo_ids, (title) => createTask(ctx, title))
+      },
     },
     {
       name: 'calls.agenda_read',

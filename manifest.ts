@@ -32,6 +32,8 @@ export const CALLS_TOOL_NAMES = [
   'calls.brain_recap',
   'calls.transcript_summary',
   'calls.recap_get',
+  'calls.recap_todos',
+  'calls.recap_todos_take',
   'calls.agenda_read',
   'calls.agenda_set',
   'calls.agenda_next',

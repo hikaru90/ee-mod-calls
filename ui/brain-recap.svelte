@@ -3,6 +3,8 @@
   import { shownProblemOf } from '../published/client'
   import { ErrorNotice } from 'eigen-sdk/official/ui'
   import { m } from './m'
+  import RecapTodos from './recap-todos.svelte'
+  import { recapTodosClient, type RecapTodosClient } from './recap-todos-client'
   import type { ShownError } from 'eigen-sdk/official/ui'
 
   /**
@@ -19,11 +21,14 @@
     client,
     tone = 'light',
     importHref = null,
+    todosClient = recapTodosClient(),
   }: {
     callId: string
     client: Pick<BrainClient, 'brainRecap'>
     tone?: 'dark' | 'light'
     importHref?: string | null
+    /** "To-dos übernehmen" under the written recap. */
+    todosClient?: RecapTodosClient
   } = $props()
 
   let recap = $state<string | null>(null)
@@ -55,6 +60,7 @@
         {m.calls_recap_heading()}
       </p>
       <p class="mt-2 whitespace-pre-wrap" data-testid="call-brain-recap-text">{recap}</p>
+      <div class="mt-3"><RecapTodos {callId} client={todosClient} {tone} /></div>
       {#if importHref}
         <div class="mt-3 flex flex-wrap items-center gap-3">
           <!-- eslint-disable svelte/no-navigation-without-resolve -- a query-only (?prefill=) or root draft link the page builds -->

@@ -1,7 +1,8 @@
 import type { AgendaPointDoneInput } from './decision-kinds'
-import type { BrainAskInput, BrainRecapInput } from './brain'
+import type { BrainAskInput, BrainRecapInput, RecapTodosInput } from './brain'
 import type { CallContext, CallContextPort, CallEnded, CallLogPort, ConversationKind } from './context-port'
 import { MemoryBrainAnswerStore } from './brain'
+import { MemoryRecapTodoStore } from './recap-todos'
 import { MemoryChatStore } from './chat'
 import { livekitConfig, type RoomControl } from './livekit'
 import { MemoryCallsDirectory, MemoryCallsStore } from './memory-store'
@@ -182,11 +183,18 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     queue: [] as string[],
     asks: [] as BrainAskInput[],
     recaps: [] as BrainRecapInput[],
+    /** The to-do lists it reads out of recaps next (queued), and every recap it was asked about. */
+    todoLists: [] as string[][],
+    todoAsks: [] as RecapTodosInput[],
     next(text: string) {
       this.queue.push(text)
     },
+    nextTodos(todos: string[]) {
+      this.todoLists.push(todos)
+    },
   }
   const brainAnswers = new MemoryBrainAnswerStore()
+  const recapTodos = new MemoryRecapTodoStore((callId) => brainAnswers.recaps.get(callId)?.recap)
   const chat = new MemoryChatStore()
   const brainOut = () => {
     const text = brain.queue.shift()
@@ -254,8 +262,15 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
         brain.recaps.push(input)
         return brainOut()
       },
+      async recapTodos(input) {
+        brain.todoAsks.push(input)
+        const todos = brain.todoLists.shift()
+        if (todos === undefined) throw new Error('fixture: no to-do list queued (call f.brain.nextTodos first)')
+        return todos
+      },
     },
     brainAnswers,
+    recapTodos,
     chat,
     calendar: {
       async place(userId, event) {
@@ -292,5 +307,5 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
   }
   const service = createCallsService(deps)
   const user = (userId: string) => ({ kind: 'user' as const, userId })
-  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, chat, calendar, rings, waits, meetings, agenda, privacy, ledger, ledgerState, reporter }
+  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, recapTodos, chat, calendar, rings, waits, meetings, agenda, privacy, ledger, ledgerState, reporter }
 }

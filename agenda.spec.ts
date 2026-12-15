@@ -134,7 +134,7 @@ describe('the agenda in a call (service + tools)', () => {
     await f.service.agendaNext('ann', id)
     const ticked = await f.service.agendaTick('ann', id, (await f.service.get('ann', id)).agenda[0]!.id, true)
     expect(ticked.agenda[0]).toMatchObject({ doneByName: 'Ann Example', doneByTranscript: false })
-    const tools = createCallsTools({ service: async () => f.service })
+    const tools = createCallsTools({ service: async () => f.service, createTask: async () => { throw new Error('spec: no task expected') } })
     const read = tools.find((t) => t.name === 'calls.agenda_read')!
     const out = (await read.handler({ principal: { kind: 'human', id: 'ben' } } as never, { call_id: id })) as { segments: { title: string; seconds: number }[] }
     expect(out.segments.map((s) => [s.title, s.seconds])).toEqual([

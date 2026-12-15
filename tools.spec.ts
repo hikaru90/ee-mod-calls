@@ -5,7 +5,7 @@ import { createCallsTools } from './tools'
 
 function setup() {
   const f = fixture()
-  const tools = createCallsTools({ service: async () => f.service })
+  const tools = createCallsTools({ service: async () => f.service, createTask: async () => { throw new Error('spec: no task expected') } })
   const tool = (n: string) => tools.find((t) => t.name === n)!
   const human = (id: string) => ({
     principal: { id, kind: 'human' as const, roles: ['admin'] },

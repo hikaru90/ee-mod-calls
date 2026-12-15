@@ -188,7 +188,29 @@ export const callRecaps = pgTable('call_recap', {
   recap: text('recap').notNull(),
   writtenBy: text('written_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  /** When its to-dos were read out of it (call_recap_todo, module migration 0002); null: not yet, or the recap was rewritten since. */
+  todosReadAt: timestamp('todos_read_at', { withTimezone: true }),
 })
+
+/**
+ * A recap's to-dos (module migration 0002, "Todos übernehmen"): read out of the call's shared recap
+ * once, in order; a person takes one and it becomes their own task (task_id: Memory's id).
+ */
+export const callRecapTodos = pgTable(
+  'call_recap_todo',
+  {
+    id: uuid('id').primaryKey(),
+    callId: uuid('call_id')
+      .notNull()
+      .references(() => calls.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    text: text('text').notNull(),
+    takenBy: text('taken_by'),
+    takenAt: timestamp('taken_at', { withTimezone: true }),
+    taskId: text('task_id'),
+  },
+  (t) => [index('call_recap_todo_call_idx').on(t.callId, t.position)],
+)
 
 export const callChatMessages = pgTable(
   'call_chat_message',

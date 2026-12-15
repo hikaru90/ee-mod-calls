@@ -22,6 +22,7 @@ import { bindCallsContext } from './context'
 import { callsManifest } from './manifest'
 import { callsSchedulerPort } from './scheduler-port'
 import { createCallsTools } from './tools'
+import { taskIdOf } from './recap-todos'
 
 const live = () => import('./live')
 
@@ -43,7 +44,11 @@ export default defineOfficialModule({
   manifest: callsManifest,
   tools: (ctx: OfficialModuleContext) => {
     bindCallsContext(ctx)
-    return createCallsTools({ service: async () => (await live()).liveCallsService() })
+    return createCallsTools({
+      service: async () => (await live()).liveCallsService(),
+      // A recap's to-do taken: the caller's own task, through Memory's tool as them.
+      createTask: async (call, title) => taskIdOf(await ctx.registry.execute('memory.create_task', { title }, { principal: call.principal, requestId: call.requestId })),
+    })
   },
   ports,
   start: (ctx: OfficialModuleContext) => {
