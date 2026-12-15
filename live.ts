@@ -1,7 +1,8 @@
 import type { CallBrain } from './brain'
 import type { CallContextPort, CallLogPort } from './context-port'
 import type { CallsDirectory } from './store'
-import type { CallCalendarEvent } from './service'
+import type { CallCalendarEvent, CallsMail } from './service'
+import type { PersonalMail } from 'eigen-sdk/official'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import {
   authOf,
@@ -17,6 +18,7 @@ import {
   privacyOf,
   speechOf,
   timeOf,
+  notificationsOf,
   toolErrorCode,
   chatImagesOf,
   type OfficialModuleContext,
@@ -117,19 +119,31 @@ const liveRing = (ctx: OfficialModuleContext): CallRingNotice => ({
     })
   },
   /**
-   * A planned meeting told to its colleagues on their devices (wish 82d4a652: added to it; moved;
-   * called off), in their own language. A person without a device with notifications on is skipped:
-   * the SDK has no way yet for a module to put an item in the bell (reported to the core).
+   * A planned meeting told to its colleagues (wish 82d4a652: added to it; moved; called off): one
+   * bell notice each (notificationsOf — the core also pushes it to their devices, so no push here),
+   * in their own language and zone.
    */
   async meeting({ kind, call, userIds }) {
-    const { meetingNotification } = await import('./ring-push')
+    const { meetingNotice } = await import('./ring-push')
     await eachPerson(userIds, async (u) => {
       const locale = await ctx.people.uiLocale(u)
       const zone = await timeOf(ctx).zoneOf(u)
-      await ctx.push.toPerson(u, meetingNotification(kind, call, locale, zone))
+      await notificationsOf(ctx).notify(u, meetingNotice(kind, call, locale, zone))
     })
   },
 })
+
+/** Company mail plus the organiser's own mailbox (Email's `email.personal-mail`, looked up on every use). */
+function liveCallsMail(ctx: OfficialModuleContext): CallsMail {
+  const company = mailOf(ctx).company
+  const personal = () => ctx.ports.get<PersonalMail>('email.personal-mail')
+  return {
+    isConfigured: () => company.isConfigured(),
+    send: (input) => company.send(input),
+    ownMailbox: async (userId) => (await personal()).ownMailbox(userId),
+    sendFromMailbox: async (userId, mail) => (await personal()).send(userId, mail),
+  }
+}
 
 async function eachPerson(userIds: string[], send: (userId: string) => Promise<void>): Promise<void> {
   const failed = (await Promise.allSettled(userIds.map(send))).filter((r) => r.status === 'rejected')
@@ -222,8 +236,9 @@ export function callsService(ports: CallsPorts, ctx: OfficialModuleContext = cal
       directory: liveDirectory(ctx),
       livekit: () => livekitConfig(process.env),
       rooms: liveRoomControl(() => livekitConfig(process.env)),
-      // Guest invitations: company mail like every transactional send (the host sends it as system: no body in the log).
-      mail: mailOf(ctx).company,
+      // Guest mails: from the organiser's own mailbox (Email's email.personal-mail port: filed in their Sent),
+      // or company mail when they have none (the result says which: sentFrom).
+      mail: liveCallsMail(ctx),
       origin: () => hubServices(ctx).origin(),
       companyName: () => installOf(ctx).company.name(),
       ring: liveRing(ctx),

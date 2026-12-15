@@ -152,6 +152,21 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
       this.sent.push(input)
       return { id: `mail-${this.sent.length}`, status: 'sent' }
     },
+    /** Members' own mailboxes (Email's email.personal-mail): none unless a test gives one. */
+    mailboxes: new Map<string, { id: string; address: string }>(),
+    /** Mails sent from a member's mailbox (filed in their Sent). */
+    sentFromBox: [] as Array<{ userId: string; mailboxId: string; to: string[]; subject: string }>,
+    /** Addresses the mailbox refuses (the mail service's reason). */
+    refuseFor: new Set<string>(),
+    async ownMailbox(userId: string) {
+      return this.mailboxes.get(userId) ?? null
+    },
+    async sendFromMailbox(userId: string, m: { mailboxId: string; to: Array<{ name: string | null; address: string }>; subject: string }) {
+      const to = m.to.map((x) => x.address)
+      if (to.some((x) => this.refuseFor.has(x))) return { sent: false as const, reason: 'the address is suppressed' }
+      this.sentFromBox.push({ userId, mailboxId: m.mailboxId, to, subject: m.subject })
+      return { sent: true as const, messageId: `sent-${this.sentFromBox.length}` }
+    },
   }
   /** Speech to text, faked: what the next chunk "says" (queued), and every chunk it heard. */
   const speech = {

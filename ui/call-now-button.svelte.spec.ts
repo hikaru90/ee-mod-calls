@@ -9,6 +9,7 @@ const result = (): ScheduleResult => ({
   call: fakeCall(),
   invitations: [],
   mailConfigured: true,
+  sentFrom: 'company',
 })
 
 describe('call-now-button.svelte', () => {

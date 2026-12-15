@@ -62,8 +62,9 @@ export function waitingNotification(call: CallDto, me: string, locale: RingLocal
   }
 }
 
-/** A planned meeting's notice to a colleague: one per call and kind (its own tag, never sticky). */
-export const meetingTag = (callId: string, kind: MeetingNoticeKind) => `call-meeting-${kind}-${callId}`
+/** A planned meeting's bell notice to a colleague: one per call and kind (a move: per new start). */
+export const meetingNoticeKey = (call: CallDto, kind: MeetingNoticeKind) =>
+  `call:${call.id}:${kind}${kind === 'moved' ? `:${call.scheduledStart ?? ''}` : ''}`
 
 const MEETING = {
   en: {
@@ -80,16 +81,16 @@ const MEETING = {
   },
 } as const
 
-/** "Added you / moved / called off": the meeting's title and its time in the person's own zone; opens the call (Calls, for one called off). */
-export function meetingNotification(kind: MeetingNoticeKind, call: CallDto, locale: RingLocale, timeZone: string) {
+/** "Added you / moved / called off" for the bell (notificationsOf): title, the meeting and its time in the person's zone, the call (Calls, for one called off). */
+export function meetingNotice(kind: MeetingNoticeKind, call: CallDto, locale: RingLocale, timeZone: string) {
   const t = MEETING[locale]
   const when = call.scheduledStart
     ? new Intl.DateTimeFormat(t.locale, { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(call.scheduledStart))
     : null
   return {
+    key: meetingNoticeKey(call, kind),
     title: t[kind](call.startedByName),
-    body: when ? `${call.title} · ${when}` : call.title,
-    url: kind === 'cancelled' ? '/calls' : callPath(call.id),
-    tag: meetingTag(call.id, kind),
+    detail: when ? `${call.title} · ${when}` : call.title,
+    href: kind === 'cancelled' ? '/calls' : callPath(call.id),
   }
 }

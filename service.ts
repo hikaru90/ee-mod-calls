@@ -285,11 +285,23 @@ export type CallsCalendar = {
   place(userId: string, event: CallCalendarEvent): Promise<'placed' | 'off'>
 }
 
-/** What Calls needs from company mail (companyMail() from $lib/server/mail in the live wiring). */
+/**
+ * How Calls mails guests (wish 69d2a3f1): from the organiser's own mailbox when they have one (Email's
+ * `email.personal-mail`: filed in their Sent, like a mail from the Inbox), else company mail
+ * (mailOf(ctx).company). Every result says which way it went (`sentFrom`).
+ */
 export type CallsMail = {
   isConfigured(): Promise<boolean>
   send(input: { to: string; subject: string; html: string; text: string; replyTo?: string }): Promise<unknown>
+  ownMailbox(userId: string): Promise<{ id: string; address: string } | null>
+  sendFromMailbox(
+    userId: string,
+    mail: { mailboxId: string; to: Array<{ name: string | null; address: string }>; subject: string; text: string; html: string; replyTo?: string },
+  ): Promise<{ sent: true; messageId: string } | { sent: false; reason: string }>
 }
+
+/** Which way guest mail went: the organiser's mailbox (in their Sent), company mail, or none (mail not set up). */
+export type SentFrom = 'mailbox' | 'company' | null
 
 /** A windowed meeting from the New call dialog (proposal 844bab56). */
 export type ScheduleInput = {
@@ -801,23 +813,25 @@ export function createCallsService(d: CallsDeps) {
   /** One mail per guest whose link still works; a failure is logged per guest and reported back. */
   async function mailGuests(
     rec: CallRecord,
-    host: { name: string; email: string },
+    host: { id: string; name: string; email: string },
     build: (g: Guest) => { subject: string; text: string; html: string },
-  ): Promise<{ mailed: number; failed: string[] }> {
+  ): Promise<{ mailed: number; failed: Array<{ email: string; error: string }>; sentFrom: SentFrom }> {
     const guests = rec.guests.filter((g) => !g.revokedAt)
-    if (guests.length === 0 || !(await d.mail.isConfigured())) return { mailed: 0, failed: [] }
+    if (guests.length === 0) return { mailed: 0, failed: [], sentFrom: null }
+    const mailer = await guestMailer(host.id)
+    if (mailer.sentFrom === null) return { mailed: 0, failed: [], sentFrom: null }
     let mailed = 0
-    const failed: string[] = []
+    const failed: Array<{ email: string; error: string }> = []
     for (const g of guests) {
       try {
-        await d.mail.send({ to: g.email, ...build(g), replyTo: host.email })
+        await mailer.send(g.email, build(g), host.email)
         mailed++
       } catch (err) {
         console.error('[calls] a guest mail was not sent', { callId: rec.call.id, guestId: g.id, err })
-        failed.push(g.email)
+        failed.push({ email: g.email, error: err instanceof Error ? err.message : String(err) })
       }
     }
-    return { mailed, failed }
+    return { mailed, failed, sentFrom: mailer.sentFrom }
   }
 
   /** A planned meeting its organiser may change (move, call off): theirs, else refused. */
@@ -847,6 +861,25 @@ export function createCallsService(d: CallsDeps) {
     return isLive(rec.call.state) && current(rec) !== rec ? mutate(id, (r) => current(r)) : rec
   }
 
+  /**
+   * The way the organiser's guest mail goes: their own mailbox, else company mail, else none (mail
+   * not set up). `send` throws on a failure — a mailbox's refusal with its reason (surfaced per guest).
+   */
+  async function guestMailer(hostId: string): Promise<{ sentFrom: SentFrom; send: (to: string, mail: { subject: string; text: string; html: string }, replyTo: string) => Promise<void> }> {
+    const box = await d.mail.ownMailbox(hostId)
+    if (box) {
+      return {
+        sentFrom: 'mailbox',
+        send: async (to, mail) => {
+          const out = await d.mail.sendFromMailbox(hostId, { mailboxId: box.id, to: [{ name: null, address: to }], ...mail })
+          if (!out.sent) throw new Error(`your mailbox ${box.address} did not send it: ${out.reason}`)
+        },
+      }
+    }
+    if (!(await d.mail.isConfigured())) return { sentFrom: null, send: async () => { throw new Error('calls: no mail way to send by') } }
+    return { sentFrom: 'company', send: async (to, mail, replyTo) => void (await d.mail.send({ to, ...mail, replyTo })) }
+  }
+
   /** Invite these guests: their rows (token hashes only), then one email each (when mail is set up). */
   async function inviteInto(
     rec: CallRecord,
@@ -869,13 +902,14 @@ export function createCallsService(d: CallsDeps) {
 
   async function sendInvitations(
     rec: CallRecord,
-    host: { name: string; email: string },
+    host: { id: string; name: string; email: string },
     guests: Guest[],
     links: Map<string, string>,
     timeZone: string,
     opts: { rescheduled?: boolean } = {},
-  ): Promise<{ invitations: GuestInvitation[]; mailConfigured: boolean }> {
-    const mailConfigured = await d.mail.isConfigured()
+  ): Promise<{ invitations: GuestInvitation[]; mailConfigured: boolean; sentFrom: SentFrom }> {
+    const mailer = await guestMailer(host.id)
+    const mailConfigured = mailer.sentFrom !== null
     const companyName = await d.companyName()
     const invitations: GuestInvitation[] = []
     for (const g of guests) {
@@ -895,14 +929,14 @@ export function createCallsService(d: CallsDeps) {
         rescheduled: opts.rescheduled === true,
       })
       try {
-        await d.mail.send({ to: g.email, ...mail, replyTo: host.email })
+        await mailer.send(g.email, mail, host.email)
         invitations.push({ guestId: g.id, email: g.email, url, emailed: true, error: null })
       } catch (err) {
         console.error('[calls] a guest invitation was not sent', { callId: rec.call.id, guestId: g.id, err })
         invitations.push({ guestId: g.id, email: g.email, url, emailed: false, error: err instanceof Error ? err.message : String(err) })
       }
     }
-    return { invitations, mailConfigured }
+    return { invitations, mailConfigured, sentFrom: mailer.sentFrom }
   }
 
   /** The host (whoever started the call), as a person of the company. */
@@ -1337,7 +1371,10 @@ export function createCallsService(d: CallsDeps) {
      * leaves every upcoming list (and calls.list unless asked for); invited colleagues get a
      * notification, guests a mail. A meeting that already started or is over: conflict.
      */
-    async cancel(userId: string, id: string): Promise<{ call: CallDto; guestsMailed: number; guestsNotMailed: string[] }> {
+    async cancel(
+      userId: string,
+      id: string,
+    ): Promise<{ call: CallDto; guestsMailed: number; guestsNotMailed: Array<{ email: string; error: string }>; sentFrom: SentFrom }> {
       const rec = await organised(userId, id)
       const host = await hostOf(userId)
       const after = await mutate(id, (r) => cancelMeeting(r, now()))
@@ -1348,7 +1385,7 @@ export function createCallsService(d: CallsDeps) {
       const mails = await mailGuests(after, host, () =>
         cancellationEmail({ companyName, hostName: host.name, title: after.call.title, start: slot.start, end: slot.end, timeZone }),
       )
-      return { call: dto(after, await peopleFor(userId)), guestsMailed: mails.mailed, guestsNotMailed: mails.failed }
+      return { call: dto(after, await peopleFor(userId)), guestsMailed: mails.mailed, guestsNotMailed: mails.failed, sentFrom: mails.sentFrom }
     },
 
     /**
@@ -1360,7 +1397,7 @@ export function createCallsService(d: CallsDeps) {
       userId: string,
       id: string,
       input: { startsAt: Date; durationMinutes: number; timeZone: unknown },
-    ): Promise<{ call: CallDto; invitations: GuestInvitation[]; mailConfigured: boolean }> {
+    ): Promise<{ call: CallDto; invitations: GuestInvitation[]; mailConfigured: boolean; sentFrom: SentFrom }> {
       const before = await organised(userId, id)
       const host = await hostOf(userId)
       const timeZone = parseTimeZone(input.timeZone)

@@ -82,3 +82,26 @@ describe('calls.reschedule', () => {
     await expect(f.service.reschedule('ann', out.call.id, { startsAt, durationMinutes: 30, timeZone: 'UTC' })).rejects.toMatchObject({ code: 'conflict' })
   })
 })
+
+describe('guest mail from the organiser’s own mailbox (wish 69d2a3f1)', () => {
+  it('with a mailbox: invitations go from it (in their Sent) and the result says so', async () => {
+    const f = fixture()
+    f.mail.mailboxes.set('ann', { id: 'box-ann', address: 'ann@co.test' })
+    const out = await booked(f)
+    expect(out.sentFrom).toBe('mailbox')
+    expect(f.mail.sentFromBox).toEqual([{ userId: 'ann', mailboxId: 'box-ann', to: ['kunde@example.org'], subject: 'Ann Example invited you to a video call: Kick-off' }])
+    expect(f.mail.sent).toEqual([])
+    const res = await f.service.cancel('ann', out.call.id)
+    expect(res.sentFrom).toBe('mailbox')
+    expect(f.mail.sentFromBox.at(-1)!.subject).toBe('Cancelled: Kick-off (video call with Ann Example)')
+  })
+
+  it('without one: company mail, said plainly; a mailbox refusal is surfaced per guest', async () => {
+    const f = fixture()
+    expect((await booked(f)).sentFrom).toBe('company')
+    f.mail.mailboxes.set('ann', { id: 'box-ann', address: 'ann@co.test' })
+    f.mail.refuseFor.add('kunde@example.org')
+    const out = await booked(f)
+    expect(out.invitations[0]).toMatchObject({ emailed: false, error: expect.stringContaining('the address is suppressed') })
+  })
+})

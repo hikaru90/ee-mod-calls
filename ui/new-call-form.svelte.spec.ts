@@ -16,6 +16,7 @@ const result = (over: Partial<ScheduleResult> = {}): ScheduleResult =>
     call: { id: 'call-1', title: 'Kick-off', scheduledStart: '2026-11-18T10:00:00.000Z', externalUrl: null },
     invitations: [{ guestId: 'g1', email: 'kunde@example.org', url: 'https://os.test/join/tok-1', emailed: true, error: null }],
     mailConfigured: true,
+    sentFrom: 'company',
     ...over,
   }) as ScheduleResult
 

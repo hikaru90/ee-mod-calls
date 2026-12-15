@@ -1,7 +1,7 @@
 {
   "id": "calls",
   "version": "1.5.0",
-  "coreApi": "^1.5.0",
+  "coreApi": "^1.7.0",
   "mounts": [
     { "prefix": "/calls", "kind": "page" },
     { "prefix": "/join", "kind": "page" },

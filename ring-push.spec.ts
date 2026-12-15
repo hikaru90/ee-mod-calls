@@ -1,6 +1,6 @@
 import type { CallDto } from './published/wire'
 import { describe, expect, it } from 'vitest'
-import { ringNotification, ringTag, waitingNotification } from './ring-push'
+import { meetingNotice, ringNotification, ringTag, waitingNotification } from './ring-push'
 
 const call = (over: Partial<CallDto>) => ({ id: 'c1', startedByName: 'Ann Example', contextKind: 'dm', title: 'Ann, Ben', ...over }) as CallDto
 
@@ -39,5 +39,15 @@ describe('the "they are waiting for you" notification (wish round 12-10)', () =>
     })
     const many = call({ participants: [p('a', 'A', true), p('b', 'B', true), p('c', 'C', true), p('d', 'D', true)] })
     expect(waitingNotification(many, 'x', 'de').body).toBe('Schon im Call: A, B (+2)')
+  })
+})
+
+describe('a planned meeting\'s bell notice (wish 82d4a652)', () => {
+  const meeting = { id: 'c1', title: 'Kick-off', startedByName: 'Ann', scheduledStart: '2026-12-20T09:00:00.000Z' } as CallDto
+  it('added and moved open the call; a move is a new notice per new start; called off opens Calls', () => {
+    expect(meetingNotice('added', meeting, 'en', 'UTC')).toMatchObject({ key: 'call:c1:added', title: 'Ann added you to a meeting', href: '/calls/c1' })
+    expect(meetingNotice('moved', meeting, 'de', 'UTC')).toMatchObject({ key: 'call:c1:moved:2026-12-20T09:00:00.000Z', title: 'Ann hat ein Meeting verschoben' })
+    expect(meetingNotice('cancelled', meeting, 'en', 'UTC')).toMatchObject({ key: 'call:c1:cancelled', href: '/calls' })
+    expect(meetingNotice('added', meeting, 'en', 'UTC').detail).toContain('Kick-off')
   })
 })

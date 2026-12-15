@@ -359,6 +359,7 @@ describe('device picker in the call controls', () => {
         },
       ],
       mailConfigured: true,
+      sentFrom: 'company',
     }))
     render(CallView, {
       active: l.active,
