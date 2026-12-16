@@ -1,6 +1,6 @@
 import type { CallDto } from '../published/client'
 import { describe, expect, it } from 'vitest'
-import { callClock, callLineLabel, durationLabel, historyOf, readingTurns } from './format'
+import { boldRuns, callClock, callLineLabel, durationLabel, historyOf, readingTurns } from './format'
 
 describe('durationLabel', () => {
   it('whole minutes (at least one), hours past an hour', () => {
@@ -195,5 +195,18 @@ describe('historyOf (the calls page, as one person sees a call)', () => {
   it('a live call: ringing or in progress', () => {
     expect(historyOf({ ...base, state: 'ringing', answeredAt: null, endedAt: null }, 'ben')).toMatchObject({ outcome: 'Ringing', live: true })
     expect(historyOf({ ...base, state: 'active', endedAt: null }, 'ben')).toMatchObject({ outcome: 'In progress', live: true })
+  })
+})
+
+describe('boldRuns', () => {
+  it('turns **title** into a bold run and keeps the rest as text', () => {
+    expect(boldRuns('**Weekly sync**\nWe agreed on X.')).toEqual([
+      { text: 'Weekly sync', bold: true },
+      { text: '\nWe agreed on X.', bold: false },
+    ])
+  })
+  it('leaves unpaired asterisks and plain text alone', () => {
+    expect(boldRuns('a ** b')).toEqual([{ text: 'a ** b', bold: false }])
+    expect(boldRuns('')).toEqual([])
   })
 })

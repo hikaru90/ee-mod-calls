@@ -5,7 +5,7 @@ import { CallsError } from './errors'
 import { newCall } from './state'
 import { fixture } from './test-fixtures'
 import { createCallsTools } from './tools'
-import { agendaInput, elapsedSeconds, moveRow, overrun, stopwatch, upNext } from './ui/agenda-view'
+import { agendaInput, countdown, elapsedSeconds, moveRow, overrun, stopwatch, upNext } from './ui/agenda-view'
 
 /**
  * A call's agenda (wish round 12-10): points with planned minutes, the time
@@ -203,5 +203,19 @@ describe('the overlay’s view state', () => {
     ])
     expect(moveRow(rows, 2, -1).map((r) => r.key)).toEqual(['a', 'c', 'b'])
     expect(moveRow(rows, 0, -1).map((r) => r.key)).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('the agenda clock ticks down for everyone (wish 12-16)', () => {
+  const point = (plannedMinutes: number | null) =>
+    ({ id: 'p', title: 'T', plannedMinutes, startedAt: '2026-12-16T10:00:00.000Z', endedAt: null, doneAt: null }) as never
+  const t = (s: number) => Date.parse('2026-12-16T10:00:00.000Z') + s * 1000
+  it('counts the planned time down, then shows the time over', () => {
+    expect(countdown(point(5), t(60))).toBe('4:00')
+    expect(countdown(point(5), t(300))).toBe('0:00')
+    expect(countdown(point(5), t(330))).toBe('+0:30')
+  })
+  it('counts up without a plan', () => {
+    expect(countdown(point(null), t(90))).toBe('1:30')
   })
 })

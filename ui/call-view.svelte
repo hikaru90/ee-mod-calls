@@ -30,6 +30,7 @@
   import CallTile from './call-tile.svelte'
   import DevicePicker from './device-picker.svelte'
   import { gridLayout, stageOf } from './layout'
+  import { miniCallVideo, registerMiniCall } from './mini-call'
   import MeetingGuests from './meeting-guests.svelte'
 
   /**
@@ -166,13 +167,28 @@
   let nowMs = $state(Date.now())
   let tick: ReturnType<typeof setInterval> | undefined
 
+  let stageEl = $state<HTMLElement | null>(null)
+  let mini: ReturnType<typeof registerMiniCall> | undefined
+  let unsubscribeMini: (() => void) | undefined
+
   onMount(() => {
     active.open(call, me, startWith)
     opened = true
     tick = setInterval(() => (nowMs = Date.now()), 1000)
+    // Clicking away from the call tab shrinks the call into the browser's mini window (wish 12-16).
+    mini = registerMiniCall(navigator, document, {
+      video: () => (active.call?.id === call.id && active.inCall ? miniCallVideo(stageEl) : null),
+      toggleMicrophone: () => void active.turn('microphone', !active.state.mic),
+      toggleCamera: () => void active.turn('camera', !active.state.camera),
+      hangUp: () => void active.hangUp(),
+    })
+    const session = mini
+    unsubscribeMini = active.subscribe(() => session.sync(active.state.mic, active.state.camera))
   })
 
   onDestroy(() => {
+    unsubscribeMini?.()
+    mini?.dispose()
     clearInterval(tick)
     if (active.call?.id === call.id) active.release()
   })
@@ -542,6 +558,7 @@
           class="relative min-h-0 flex-1"
           bind:clientWidth={stageW}
           bind:clientHeight={stageH}
+          bind:this={stageEl}
           data-testid="call-stage"
         >
           {#if s.phase === 'connecting'}

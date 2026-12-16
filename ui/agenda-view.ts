@@ -21,6 +21,19 @@ export function elapsedSeconds(p: Point, nowMs: number): number {
 /** Over its planned minutes (never without a plan). */
 export const overrun = (p: Point, nowMs: number) => p.plannedMinutes !== null && elapsedSeconds(p, nowMs) > p.plannedMinutes * 60
 
+/**
+ * What the running point's clock shows (wish 12-16: it ticks down for
+ * everyone). With a plan: the time left, counting down to 0:00, then the
+ * time over as "+m:ss". Without a plan: the time it has run. Everyone in the
+ * call computes it from the same server startedAt, so all see the same clock.
+ */
+export function countdown(p: Point, nowMs: number): string {
+  const ran = elapsedSeconds(p, nowMs)
+  if (p.plannedMinutes === null) return stopwatch(ran)
+  const left = p.plannedMinutes * 60 - ran
+  return left >= 0 ? stopwatch(left) : `+${stopwatch(-left)}`
+}
+
 /** m:ss, or h:mm:ss from an hour on. */
 export function stopwatch(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))

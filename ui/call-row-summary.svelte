@@ -5,6 +5,7 @@
   import { ErrorNotice } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import { m } from './m'
+  import { boldRuns } from './format'
   import RecapTodos from './recap-todos.svelte'
   import { recapTodosClient, type RecapTodosClient } from './recap-todos-client'
 
@@ -65,9 +66,7 @@
       <p
         class="rounded-lg bg-foreground/[0.04] p-3 text-sm whitespace-pre-wrap"
         data-testid="calls-summary-text"
-      >
-        {recap}
-      </p>
+      >{#each boldRuns(recap) as run, i (i)}{#if run.bold}<strong>{run.text}</strong>{:else}{run.text}{/if}{/each}</p>
       <p class="text-xs text-muted-foreground">
         {kind === 'brain' ? m.calls_row_from_brain() : m.calls_row_from_transcript()}
       </p>

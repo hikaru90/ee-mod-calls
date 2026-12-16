@@ -11,7 +11,7 @@
   import type { ShownError } from 'eigen-sdk/official/ui'
   import { m } from './m'
   import { AgendaField } from 'eigen-sdk/official/ui'
-  import { agendaInput, elapsedSeconds, overrun, rowsOf, runningOf, stopwatch, upNext, type AgendaRow } from './agenda-view'
+  import { agendaInput, countdown, elapsedSeconds, overrun, rowsOf, runningOf, stopwatch, upNext, type AgendaRow } from './agenda-view'
 
   /**
    * The call's agenda over the stage (wish round 12-10): small and collapsible
@@ -90,9 +90,7 @@
       <span
         class={['shrink-0 tabular-nums', overrun(running, nowMs) ? 'text-amber-300' : 'text-neutral-300']}
         data-testid="call-agenda-stopwatch"
-        >{stopwatch(elapsedSeconds(running, nowMs))}{#if running.plannedMinutes !== null}<span class="text-neutral-500">
-            / {stopwatch(running.plannedMinutes * 60)}</span
-          >{/if}</span
+>{countdown(running, nowMs)}</span
       >
     {:else}
       <span class="min-w-0 flex-1 truncate text-neutral-300">{m.calls_agenda_title()}</span>

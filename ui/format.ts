@@ -126,3 +126,22 @@ export function historyOf(call: CallDto, me: string): CallHistory {
 
 /** The /calls page's load key (invalidated when a live call ends). */
 export const CALLS_DEPENDENCY = 'app:calls'
+
+/**
+ * A written summary (recap) as runs of plain and bold text (wish 12-16: the
+ * model marks its title **like this** and the page showed the asterisks).
+ * Only the bold markup is read — a closed `**…**` pair on one line; an
+ * unpaired `**` stays as written. The page renders bold runs as <strong>.
+ */
+export function boldRuns(text: string): { text: string; bold: boolean }[] {
+  const runs: { text: string; bold: boolean }[] = []
+  const pair = /\*\*([^*\n]+?)\*\*/g
+  let at = 0
+  for (const match of text.matchAll(pair)) {
+    if (match.index > at) runs.push({ text: text.slice(at, match.index), bold: false })
+    runs.push({ text: match[1], bold: true })
+    at = match.index + match[0].length
+  }
+  if (at < text.length) runs.push({ text: text.slice(at), bold: false })
+  return runs
+}

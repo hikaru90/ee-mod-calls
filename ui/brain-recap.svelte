@@ -3,6 +3,7 @@
   import { shownProblemOf } from '../published/client'
   import { ErrorNotice } from 'eigen-sdk/official/ui'
   import { m } from './m'
+  import { boldRuns } from './format'
   import RecapTodos from './recap-todos.svelte'
   import { recapTodosClient, type RecapTodosClient } from './recap-todos-client'
   import type { ShownError } from 'eigen-sdk/official/ui'
@@ -59,7 +60,7 @@
       <p class={['text-xs', tone === 'dark' ? 'text-neutral-400' : 'text-muted-foreground']}>
         {m.calls_recap_heading()}
       </p>
-      <p class="mt-2 whitespace-pre-wrap" data-testid="call-brain-recap-text">{recap}</p>
+      <p class="mt-2 whitespace-pre-wrap" data-testid="call-brain-recap-text">{#each boldRuns(recap) as run, i (i)}{#if run.bold}<strong>{run.text}</strong>{:else}{run.text}{/if}{/each}</p>
       <div class="mt-3"><RecapTodos {callId} client={todosClient} {tone} /></div>
       {#if importHref}
         <div class="mt-3 flex flex-wrap items-center gap-3">
