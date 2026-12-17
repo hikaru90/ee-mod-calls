@@ -7,6 +7,7 @@
   import { getCallPresence } from 'eigen-sdk/official/ui'
   import { openCallTab, reserveCallTab, type OpenWindow } from '../published/call-tab'
   import { shownProblemOf, type CallDto, type CallsClient } from '../published/client'
+  import { m } from './m'
 
   /**
    * The call button in a DM or channel header (plan/video-calls.md §2):
@@ -43,7 +44,9 @@
     const current = presence.current
     if (current && current.id !== live?.id) {
       error = {
-        error: `You're already in a call (${current.title}). Hang up first to ${live ? 'join' : 'start'} this one.`,
+        error: live
+          ? m.calls_list_already_in_call_join({ title: current.title })
+          : m.calls_button_already_in_call_start({ title: current.title }),
         agent: null,
       }
       return
@@ -80,11 +83,11 @@
         : 'border-border text-foreground hover:bg-foreground/[0.04]',
     ]}
     aria-label={live
-      ? 'Join the call'
+      ? m.calls_guest_join()
       : kind === 'dm'
-        ? 'Start a video call'
-        : 'Start a call in this channel'}
-    title={live ? 'Join the call' : 'Video call'}
+        ? m.calls_button_start_video_call()
+        : m.calls_button_start_channel_call()}
+    title={live ? m.calls_guest_join() : m.calls_join_video_call()}
     disabled={busy}
     data-testid="messages-call"
     data-live={live ? 'true' : 'false'}
@@ -94,7 +97,7 @@
         class="size-3.5"
         aria-hidden="true"
       />{/if}
-    <span>{live ? 'Join' : 'Call'}</span>
+    <span>{live ? m.calls_list_join() : m.calls_button_call()}</span>
   </button>
   {#if error}
     <div
@@ -112,7 +115,7 @@
       <button
         type="button"
         class="text-muted-foreground hover:text-foreground"
-        aria-label="Dismiss"
+        aria-label={m.calls_page_dismiss()}
         onclick={() => (error = null)}><X class="size-3.5" /></button
       >
     </div>

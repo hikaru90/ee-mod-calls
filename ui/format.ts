@@ -2,6 +2,7 @@ import type { CallChatMessageDto, CallDto, TranscriptSegmentDto } from '../publi
 
 // The call line and its label are published by the calls module (Messages reads them, never Calls).
 import { callLineLabel, durationLabel, type CallLine } from '../published/format'
+import { m } from './m'
 export { callLineLabel, durationLabel, type CallLine }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -102,24 +103,24 @@ export function historyOf(call: CallDto, me: string): CallHistory {
   const out = (outcome: string, tone: CallHistory['tone'], live = false): CallHistory => ({ outcome, tone, direction, live })
   switch (call.state) {
     case 'scheduled':
-      return out(call.externalUrl ? 'On another service' : 'Open to join', 'normal', true)
+      return out(call.externalUrl ? m.calls_history_other_service() : m.calls_history_open_to_join(), 'normal', true)
     case 'ringing':
-      return out('Ringing', 'normal', true)
+      return out(m.calls_history_ringing(), 'normal', true)
     case 'active':
-      return out('In progress', 'normal', true)
+      return out(m.calls_history_in_progress(), 'normal', true)
     case 'missed':
-      return direction === 'outgoing' ? out('No answer', 'muted') : out('Missed', 'missed')
+      return direction === 'outgoing' ? out(m.calls_history_no_answer(), 'muted') : out(m.calls_list_missed(), 'missed')
     case 'declined':
-      return direction === 'outgoing' ? out('Declined', 'muted') : out('You declined', 'muted')
+      return direction === 'outgoing' ? out(m.calls_history_declined(), 'muted') : out(m.calls_history_you_declined(), 'muted')
     case 'cancelled':
-      return out('Called off', 'muted')
+      return out(m.calls_history_called_off(), 'muted')
     case 'ended': {
       if (direction === 'incoming' && mine && mine.joinedAt === null) {
-        return mine.response === 'declined' ? out('You declined', 'muted') : out('Missed', 'missed')
+        return mine.response === 'declined' ? out(m.calls_history_you_declined(), 'muted') : out(m.calls_list_missed(), 'missed')
       }
       const seconds =
         call.answeredAt && call.endedAt ? (new Date(call.endedAt).getTime() - new Date(call.answeredAt).getTime()) / 1000 : 0
-      return out(`Call, ${durationLabel(seconds)}`, 'normal')
+      return out(m.calls_history_call_duration({ duration: durationLabel(seconds) }), 'normal')
     }
   }
 }

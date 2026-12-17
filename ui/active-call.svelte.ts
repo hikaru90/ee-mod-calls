@@ -607,7 +607,7 @@ export class ActiveCall {
         room = await this.#deps.createRoom()
       } catch (err) {
         throw new Error(
-          `The call could not load (${err instanceof Error ? err.message : String(err)}). Reload the page.`,
+          m.calls_view_load_failed({ error: err instanceof Error ? err.message : String(err) }),
           { cause: err },
         )
       }

@@ -11,6 +11,7 @@
  */
 
 import { problemFromResponse, type CallProblem } from '../published/client'
+import { m } from './m'
 
 // The problem a refused request shows is decided where the client reads the answer (published/client.ts).
 export { problemFromResponse, type CallProblem }
@@ -61,19 +62,20 @@ const FLAG = { microphone: 'mic', camera: 'camera', screen: 'screen' } as const
 /** What the person reads when a device did not turn on — and what to do about it. */
 export function noticeText(device: Device, failure: MediaFailure, detail?: string): string {
   if (device === 'screen') {
-    if (failure === 'permission_denied')
-      return 'Screen sharing did not start: it was cancelled, or your browser blocks it for this site.'
-    return `Screen sharing did not start${detail ? `: ${detail}` : '.'}`
+    if (failure === 'permission_denied') return m.calls_notice_screen_blocked()
+    return detail ? m.calls_notice_screen_failed_detail({ detail }) : m.calls_notice_screen_failed()
   }
+  const mic = device === 'microphone'
   switch (failure) {
     case 'permission_denied':
-      return `Your browser blocked the ${device}. Allow ${device} access for this site (the icon at the left of the address bar, or your browser's site settings), then turn the ${device} on again.`
+      return mic ? m.calls_notice_microphone_blocked() : m.calls_notice_camera_blocked()
     case 'not_found':
-      return `No ${device} found. Connect one, then turn the ${device} on again.`
+      return mic ? m.calls_notice_microphone_not_found() : m.calls_notice_camera_not_found()
     case 'in_use':
-      return `The ${device} is in use by another app. Close that app, then turn the ${device} on again.`
+      return mic ? m.calls_notice_microphone_in_use() : m.calls_notice_camera_in_use()
     case 'other':
-      return `The ${device} did not turn on${detail ? `: ${detail}` : '.'}`
+      if (detail) return mic ? m.calls_notice_microphone_failed_detail({ detail }) : m.calls_notice_camera_failed_detail({ detail })
+      return mic ? m.calls_notice_microphone_failed() : m.calls_notice_camera_failed()
   }
 }
 

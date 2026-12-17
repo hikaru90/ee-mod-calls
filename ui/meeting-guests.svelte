@@ -127,7 +127,7 @@
           dictation={false}
           id="meeting-guests-more"
           bind:value={more}
-          placeholder="name@partner.com"
+          placeholder={m.calls_guests_email_placeholder()}
         />
         <Button type="submit" disabled={busy || more.trim() === ''}>{m.calls_guests_invite()}</Button>
       </div>
