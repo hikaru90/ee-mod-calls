@@ -156,7 +156,7 @@ export function dbCallsStore(db: CallsDb): CallsStore {
             .values(p)
             .onConflictDoUpdate({
               target: [callParticipants.callId, callParticipants.userId],
-              set: { joinedAt: p.joinedAt, leftAt: p.leftAt, response: p.response, transcribe: p.transcribe },
+              set: { invitedAt: p.invitedAt, joinedAt: p.joinedAt, leftAt: p.leftAt, response: p.response, transcribe: p.transcribe },
             })
         }
         // The Company Brain: new listening stretches inserted, a closed one updated.

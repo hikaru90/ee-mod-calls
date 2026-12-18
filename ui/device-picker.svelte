@@ -2,6 +2,7 @@
   import type { ActiveCall } from './active-call.svelte'
   import X from '@lucide/svelte/icons/x'
   import type { DeviceKind } from '../published/devices'
+  import { shownProblemOf, type CallPeopleClient } from '../published/client'
   import { m } from './m'
   import { VIDEO_QUALITIES, VIDEO_QUALITY_LABEL, type VideoQuality } from './media-settings'
 
@@ -12,7 +13,33 @@
    * browser cannot route sound to a chosen speaker (no setSinkId, e.g. Safari
    * on iPhone), it says so instead of hiding the speaker.
    */
-  let { active, onclose }: { active: ActiveCall; onclose: () => void } = $props()
+  let {
+    active,
+    onclose,
+    people = null,
+  }: {
+    active: ActiveCall
+    onclose: () => void
+    /** The company's noise suppression switch (wish 94e80c70): shown to admins (active.moderator) only. */
+    people?: Pick<CallPeopleClient, 'setNoiseSuppression'> | null
+  } = $props()
+
+  let companyBusy = $state(false)
+  let companyError = $state<string | null>(null)
+
+  async function setCompanyNoise(on: boolean) {
+    if (!people) return
+    companyBusy = true
+    companyError = null
+    try {
+      const saved = await people.setNoiseSuppression(on)
+      await active.companyNoiseChanged(saved.noiseSuppression)
+    } catch (err) {
+      companyError = shownProblemOf(err).error
+    } finally {
+      companyBusy = false
+    }
+  }
 
   const ROWS: Array<{ kind: DeviceKind; label: () => string; none: () => string }> = [
     { kind: 'audioinput', label: m.calls_device_microphone, none: m.calls_device_no_microphone },
@@ -95,14 +122,35 @@
       <input
         type="checkbox"
         class="mt-0.5"
-        checked={active.media.noiseCancellation}
+        checked={active.media.noiseCancellation && active.companyNoiseSuppression}
+        disabled={!active.companyNoiseSuppression}
         onchange={(e) => active.setMedia({ noiseCancellation: e.currentTarget.checked })}
         data-testid="call-noise-cancellation"
       />
       <span
-        ><span class="block text-sm font-medium text-white">{m.calls_device_noise()}</span>{m.calls_device_noise_hint()}</span
+        ><span class="block text-sm font-medium text-white">{m.calls_device_noise()}</span>{active.companyNoiseSuppression
+          ? m.calls_device_noise_hint()
+          : m.calls_device_noise_company_off()}</span
       >
     </label>
+    {#if people && active.moderator}
+      <label class="flex items-start gap-2 text-xs text-neutral-300">
+        <input
+          type="checkbox"
+          class="mt-0.5"
+          checked={active.companyNoiseSuppression}
+          disabled={companyBusy}
+          onchange={(e) => setCompanyNoise(e.currentTarget.checked)}
+          data-testid="call-company-noise"
+        />
+        <span
+          ><span class="block text-sm font-medium text-white">{m.calls_device_company_noise()}</span>{m.calls_device_company_noise_hint()}</span
+        >
+      </label>
+      {#if companyError}
+        <p class="text-xs text-amber-300" role="alert" data-testid="call-company-noise-error">{companyError}</p>
+      {/if}
+    {/if}
   </div>
   {#if active.deviceProblem}
     <div

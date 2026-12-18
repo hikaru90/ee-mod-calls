@@ -438,6 +438,27 @@ describe('ActiveCall: switching apps on a phone keeps the call and its sound', (
     expect(active.audioBlocked).toBe(false)
   })
 
+  it('a phone call ended (the system gave the media back, page still visible): the room resumes — wish d934eec7', async () => {
+    const { active, room } = setup()
+    active.open(fakeCall(), 'ann')
+    await settled(active)
+    expect(room.resumes).toBe(0)
+    room.emit({ type: 'resumable' })
+    await vi.waitFor(() => expect(room.resumes).toBe(1))
+    expect(active.audioBlocked).toBe(false)
+  })
+
+  it('the join token carries the company noise setting and whether I moderate; my microphone gets it', async () => {
+    const { active, room } = setup()
+    active.open(fakeCall(), 'ann')
+    await settled(active)
+    expect(active.companyNoiseSuppression).toBe(true)
+    expect(active.moderator).toBe(false)
+    await active.companyNoiseChanged(false)
+    expect(active.companyNoiseSuppression).toBe(false)
+    expect(room.applied.length).toBeGreaterThan(1)
+  })
+
   it('sound that cannot resume shows the "click to hear the call" banner', async () => {
     const { active, room, env } = setup()
     active.open(fakeCall(), 'ann')

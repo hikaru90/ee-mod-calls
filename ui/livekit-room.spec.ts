@@ -29,6 +29,9 @@ const lk = vi.hoisted(() => {
       setCameraEnabled,
     }
     remoteParticipants = new Map()
+    getActiveDevice(kind: string) {
+      return kind === 'audioinput' ? 'mic-1' : undefined
+    }
     constructor(options: Record<string, unknown>) {
       this.options = { ...options, videoCaptureDefaults: {}, audioCaptureDefaults: {} }
       rooms.push(this)
@@ -42,6 +45,7 @@ const lk = vi.hoisted(() => {
 
 vi.mock('livekit-client', () => ({
   Room: lk.Room,
+  AudioPresets: { music: { maxBitrate: 48_000 } },
   RoomEvent: new Proxy({}, { get: (_t, k) => String(k) }),
   ScreenSharePresets: {
     h1080fps30: { encoding: { maxBitrate: 5_000_000, maxFramerate: 30, priority: 'medium' } },
@@ -57,7 +61,7 @@ vi.mock('livekit-client', () => ({
 const { createLiveKitRoom } = await import('./livekit-room')
 
 beforeEach(() => {
-  vi.stubGlobal('document', { createElement: () => ({ dataset: {}, hidden: false }) })
+  vi.stubGlobal('document', { createElement: () => ({ dataset: {}, hidden: false, addEventListener: () => {} }) })
   lk.micRestart.mockClear()
   lk.unpublishTrack.mockClear()
   lk.setCameraEnabled.mockClear()
@@ -67,6 +71,9 @@ beforeEach(() => {
   lk.rooms.length = 0
 })
 afterEach(() => vi.unstubAllGlobals())
+
+/** The company lets noise suppression run (an admin may switch it off: calls.settings_set). */
+const company = { noiseSuppression: true }
 
 const options = () => lk.rooms[0].options as Record<string, Record<string, unknown>>
 
@@ -81,13 +88,17 @@ describe('livekit room: call quality', () => {
         videoCodec: 'vp9',
         backupCodec: true,
         screenShareEncoding: { maxBitrate: 5_000_000, maxFramerate: 30 },
+        // Voice (wish eb7dafe6): 48 kbps Opus, RED against loss, no DTX comfort noise.
+        audioPreset: { maxBitrate: 48_000 },
+        dtx: false,
+        red: true,
       },
     })
   })
 
   it('Auto captures 1080p30 and publishes at 3 Mbps', async () => {
     const room = createLiveKitRoom()
-    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: true })
+    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: true }, company)
     expect(options().videoCaptureDefaults).toEqual({
       resolution: { width: 1920, height: 1080, frameRate: 30 },
     })
@@ -96,10 +107,10 @@ describe('livekit room: call quality', () => {
 
   it('High publishes at 5 Mbps; Low drops the encoding key instead of setting it undefined', async () => {
     const room = createLiveKitRoom()
-    await room.applyMedia({ videoQuality: 'high', noiseCancellation: true })
+    await room.applyMedia({ videoQuality: 'high', noiseCancellation: true }, company)
     expect(options().publishDefaults.videoEncoding).toEqual({ maxBitrate: 5_000_000, maxFramerate: 30 })
 
-    await room.applyMedia({ videoQuality: 'low', noiseCancellation: false })
+    await room.applyMedia({ videoQuality: 'low', noiseCancellation: false }, company)
     expect(options().videoCaptureDefaults).toEqual({
       resolution: { width: 640, height: 360, frameRate: 15 },
     })
@@ -109,40 +120,50 @@ describe('livekit room: call quality', () => {
 
   it('a new quality republishes the camera that is on', async () => {
     const room = createLiveKitRoom()
-    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: true })
+    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: true }, company)
     expect(lk.unpublishTrack).not.toHaveBeenCalled()
 
-    await room.applyMedia({ videoQuality: 'high', noiseCancellation: true })
+    await room.applyMedia({ videoQuality: 'high', noiseCancellation: true }, company)
     expect(lk.unpublishTrack).toHaveBeenCalledWith(lk.camTrack)
     expect(lk.setCameraEnabled).toHaveBeenCalledWith(true)
   })
 
   it('the same quality (only noise cancellation changed) leaves the camera alone and restarts the mic', async () => {
     const room = createLiveKitRoom()
-    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: true })
-    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: false })
+    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: true }, company)
+    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: false }, company)
     expect(lk.unpublishTrack).not.toHaveBeenCalled()
+    // Echo cancellation and auto gain stay on (wishes 7e06c2f4, 356ff420), on the device in use.
     expect(lk.micRestart).toHaveBeenLastCalledWith({
       noiseSuppression: false,
-      echoCancellation: false,
-      autoGainControl: false,
+      echoCancellation: true,
+      autoGainControl: true,
+      channelCount: 1,
+      deviceId: 'mic-1',
     })
+  })
+
+  it('the company switched noise suppression off: the microphone runs without it whatever I chose', async () => {
+    const room = createLiveKitRoom()
+    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: true }, { noiseSuppression: false })
+    expect(lk.micRestart).toHaveBeenLastCalledWith(expect.objectContaining({ noiseSuppression: false, echoCancellation: true }))
+    expect(options().audioCaptureDefaults).toMatchObject({ noiseSuppression: false, echoCancellation: true })
   })
 
   it('a muted camera is only unpublished on a new quality, not turned on', async () => {
     const room = createLiveKitRoom()
-    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: true })
+    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: true }, company)
     lk.camera.isMuted = true
-    await room.applyMedia({ videoQuality: 'low', noiseCancellation: true })
+    await room.applyMedia({ videoQuality: 'low', noiseCancellation: true }, company)
     expect(lk.unpublishTrack).toHaveBeenCalledWith(lk.camTrack)
     expect(lk.setCameraEnabled).not.toHaveBeenCalled()
   })
 
   it('a failed republish surfaces as a MediaError', async () => {
     const room = createLiveKitRoom()
-    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: true })
+    await room.applyMedia({ videoQuality: 'auto', noiseCancellation: true }, company)
     lk.setCameraEnabled.mockRejectedValueOnce(new Error('camera gone'))
-    await expect(room.applyMedia({ videoQuality: 'high', noiseCancellation: true })).rejects.toMatchObject({
+    await expect(room.applyMedia({ videoQuality: 'high', noiseCancellation: true }, company)).rejects.toMatchObject({
       name: 'MediaError',
       message: expect.stringContaining('camera gone'),
     })

@@ -8,7 +8,7 @@
   import { page } from 'eigen-sdk/official/ui'
   import { browserPresenceChannel, CallPresence } from 'eigen-sdk/official/ui'
   import { callTabName, leaveDecision, openCallTab } from '../../../published/call-tab'
-  import { agendaClient, brainClient, callsClient, chatClient, shownProblemOf } from '../../../published/client'
+  import { agendaClient, brainClient, callPeopleClient, callsClient, chatClient, shownProblemOf } from '../../../published/client'
   import { getLiveCalls } from 'eigen-sdk/official/ui'
   import { ErrorNotice } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
@@ -53,6 +53,7 @@
   const presence = new CallPresence()
   const liveCalls = getLiveCalls()
   const client = callsClient()
+  const peopleClient = callPeopleClient()
   const active = browserActiveCall(client)
   // "Invite people from outside": always in a call of our own (wish 698d3cd3) — see canInviteGuests.
   const canInvite = $derived(canInviteGuests(active.call ?? data.call, data.me))
@@ -183,6 +184,7 @@
       {chat}
       invite={canInvite ? client : null}
       agenda={agendaClient()}
+      people={{ client: peopleClient, members: data.people }}
       brainRecap={brainApi}
       recapImportHref={(page.data.shell as { assistant?: boolean } | undefined)?.assistant === true ? recapImportHref('/', data.call) : null}
       transcriptHref={`${resolve('/calls')}/${encodeURIComponent(data.call.id)}/transcript`}

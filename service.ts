@@ -75,10 +75,12 @@ import {
   scheduleOf,
   type GuestLinkStatus,
 } from './guests'
+import type { CallSettings, CallSettingsStore } from './settings'
 import { mintGuestToken, mintRoomToken, type LiveKitConfig, type RoomControl } from './livekit'
 import {
   accept,
   addGuests,
+  addMembers,
   cancelMeeting,
   decline,
   expireWindow,
@@ -172,6 +174,8 @@ export type CallsDeps = {
   brainAnswers: BrainAnswerStore
   /** A recap's to-dos, read out of it once ("Todos übernehmen", ./recap-todos.ts). */
   recapTodos: RecapTodoStore
+  /** The company's call settings (wish 94e80c70, ./settings.ts): set by admins, carried in every join token. */
+  settings: CallSettingsStore
   /** The call's chat (./chat.ts): what the people in it write to each other. */
   chat: CallChatStore
   /** Wish 1f63200c: places a call set up here in its host's calendar (Calendar's port in the live wiring). */
@@ -388,6 +392,19 @@ const displayName = (p: CallPerson | undefined) => (p ? p.name.trim() || p.email
 
 /** The people (by id) as one viewer is shown them, and the rule that masked them. */
 type Shown = { people: Map<string, CallPerson>; view: CallsPrivacyView }
+
+/** Owners and admins moderate calls and set the company's call settings. */
+const isAdmin = (role: 'owner' | 'admin' | 'member' | null) => role === 'owner' || role === 'admin'
+
+/** At most this many colleagues are added to a call at once. */
+export const MAX_ADDED_MEMBERS = 50
+
+function parseMemberIds(raw: unknown): string[] {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ADDED_MEMBERS || !raw.every((u) => typeof u === 'string' && u.length > 0)) {
+    throw new CallsError('invalid', 'calls_err_people_list', { max: MAX_ADDED_MEMBERS })
+  }
+  return [...new Set(raw as string[])]
+}
 
 export function createCallsService(d: CallsDeps) {
   const now = () => (d.now ? d.now() : new Date())
@@ -721,6 +738,8 @@ export function createCallsService(d: CallsDeps) {
     if (!(await d.directory.role(userId))) return false
     const { contextKind, contextId } = rec.call
     if (contextKind === 'meeting') return rec.participants.some((p) => p.userId === userId)
+    // Wish 521aa770: a colleague added to a live DM/channel call is in it without being in the conversation.
+    if (isLive(rec.call.state) && rec.participants.some((p) => p.userId === userId)) return true
     if (contextId === null) return false
     return d.contexts.isMember(userId, contextKind, contextId)
   }
@@ -1246,7 +1265,16 @@ export function createCallsService(d: CallsDeps) {
       const name = displayName(person)
       if (!name) throw new CallsError('not_found', 'calls_err_call_not_found')
       const t = await mintRoomToken(cfg, { room: rec.call.roomName, identity: userId, name })
-      return { url: cfg.url, room: rec.call.roomName, identity: userId, token: t.token, expiresAt: t.expiresAt.toISOString() }
+      const [settings, role] = await Promise.all([d.settings.get(), d.directory.role(userId)])
+      return {
+        url: cfg.url,
+        room: rec.call.roomName,
+        identity: userId,
+        token: t.token,
+        expiresAt: t.expiresAt.toISOString(),
+        noiseSuppression: settings.noiseSuppression,
+        moderator: isAdmin(role),
+      }
     },
 
     async get(userId: string, id: string): Promise<CallDto> {
@@ -1389,6 +1417,53 @@ export function createCallsService(d: CallsDeps) {
       return { call: dto(after, await peopleFor(userId)), ...sent }
     },
 
+    /**
+     * Wish 521aa770: someone in a live call rings colleagues into it with one click (members of the
+     * company, in the conversation or not). Each rings now; someone already in or ringing is left as
+     * they are. A call on another service has no room here to ring into.
+     */
+    async inviteMembers(userId: string, id: string, rawUserIds: unknown): Promise<CallDto> {
+      const ids = parseMemberIds(rawUserIds)
+      const rec = await visible(userId, id)
+      if (!isLive(current(rec).call.state)) throw new CallsError('conflict', 'calls_err_call_over')
+      if (rec.call.externalUrl) throw new CallsError('conflict', 'calls_err_other_service_at', { url: rec.call.externalUrl })
+      const me = rec.participants.find((x) => x.userId === userId)
+      if (!me || me.response !== 'accepted') throw new CallsError('forbidden', 'calls_err_join_before_adding')
+      const roles = await Promise.all(ids.map((u) => d.directory.role(u)))
+      const unknown = ids.filter((_, i) => roles[i] === null)
+      if (unknown.length > 0) throw new CallsError('invalid', 'calls_err_unknown_people', { ids: unknown.join(', ') })
+      const after = await mutate(id, (r) => addMembers(r, ids, now()))
+      return dto(after, await peopleFor(userId))
+    },
+
+    /**
+     * Wish 94e80c70 / db060e0b: mutes someone's microphone in a live call (LiveKit's server mute;
+     * only they can unmute). Anyone may mute themselves; muting someone else is for admins.
+     */
+    async muteParticipant(userId: string, id: string, identity: string): Promise<{ muted: string }> {
+      const rec = await visible(userId, id)
+      if (!isLive(current(rec).call.state)) throw new CallsError('conflict', 'calls_err_call_over')
+      if (rec.call.externalUrl) throw new CallsError('conflict', 'calls_err_other_service_at', { url: rec.call.externalUrl })
+      if (identity !== userId && !isAdmin(await d.directory.role(userId))) throw new CallsError('forbidden', 'calls_err_mute_admins_only')
+      const target = rec.participants.find((p) => p.userId === identity)
+      if (!target || !inRoom(target)) throw new CallsError('not_found', 'calls_err_not_in_call')
+      await d.rooms.muteMicrophone(rec.call.roomName, identity)
+      return { muted: identity }
+    },
+
+    /** The company's call settings (members read them; every join token carries them). */
+    async settings(userId: string): Promise<CallSettings> {
+      if (!(await d.directory.role(userId))) throw new CallsError('forbidden', 'calls_err_settings_members_only')
+      return d.settings.get()
+    },
+
+    /** Wish 94e80c70: an admin switches noise suppression for everyone's microphone (the next join and restart use it). */
+    async setNoiseSuppression(userId: string, on: unknown): Promise<CallSettings> {
+      if (typeof on !== 'boolean') throw new CallsError('invalid', 'calls_err_on_bool')
+      if (!isAdmin(await d.directory.role(userId))) throw new CallsError('forbidden', 'calls_err_settings_admins_only')
+      return d.settings.setNoiseSuppression(on, userId)
+    },
+
     /** The host (or whoever invited that guest) takes a guest's link back; a guest in the room is removed from it. */
     async revokeGuest(userId: string, id: string, guestId: string): Promise<CallDto> {
       const rec = await visible(userId, id)
@@ -1490,7 +1565,15 @@ export function createCallsService(d: CallsDeps) {
       return {
         identity,
         call: dto(after, await peopleFor(null), { forGuest: true }),
-        token: { url: cfg.url, room: after.call.roomName, identity, token: t.token, expiresAt: t.expiresAt.toISOString() },
+        token: {
+          url: cfg.url,
+          room: after.call.roomName,
+          identity,
+          token: t.token,
+          expiresAt: t.expiresAt.toISOString(),
+          noiseSuppression: (await d.settings.get()).noiseSuppression,
+          moderator: false,
+        },
       }
     },
 

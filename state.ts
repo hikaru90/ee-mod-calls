@@ -32,7 +32,16 @@ export const WINDOW_GRACE_MS = 15 * 60_000
 
 export const isLive = (s: CallState) => s === 'scheduled' || s === 'ringing' || s === 'active'
 export const inRoom = (p: Participant) => p.joinedAt !== null && p.leftAt === null
-export const ringUntil = (rec: CallRecord) => new Date(rec.call.startedAt.getTime() + RING_TIMEOUT_MS)
+/** When a person's ring ends: RING_TIMEOUT_MS after they were invited (the call's start, or later when added to it — wish 521aa770). */
+const ringEndOf = (p: Participant) => p.invitedAt.getTime() + RING_TIMEOUT_MS
+/** The call's ring window: until the last colleague's ring ends (never before RING_TIMEOUT_MS after the start). Guests are never rung. */
+export const ringUntil = (rec: CallRecord) =>
+  new Date(
+    Math.max(
+      rec.call.startedAt.getTime() + RING_TIMEOUT_MS,
+      ...rec.participants.filter((p) => !p.userId.includes(':') && p.userId !== rec.call.startedBy).map(ringEndOf),
+    ),
+  )
 
 /** A guest's participant id and LiveKit identity (never a user id: those have no colon). */
 export const guestIdentity = (guestId: string) => `guest:${guestId}`
@@ -122,6 +131,24 @@ export function addGuests(rec: CallRecord, guests: Guest[], now: Date): CallReco
   return { ...rec, participants: [...rec.participants, ...rows], guests: [...rec.guests, ...guests] }
 }
 
+/**
+ * Wish 521aa770: colleagues added to a live call — each rings now (their own ring window starts
+ * now). Someone already in the room or already ringing is left as they are; someone who declined or
+ * left rings again. Callers check that they are members of the company.
+ */
+export function addMembers(rec: CallRecord, userIds: string[], now: Date): CallRecord {
+  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_call_over')
+  let next = rec
+  for (const userId of new Set(userIds)) {
+    if (userId.includes(':')) throw new Error(`calls: ${userId} is not a member id`)
+    const p = participant(next, userId)
+    if (p && (inRoom(p) || isRinging(next, userId, now))) continue
+    if (userId === next.call.startedBy && p) continue
+    next = patch(next, userId, { response: 'none', invitedAt: now }, now)
+  }
+  return next
+}
+
 /** The name a guest gave on the guest page. */
 export function nameGuest(rec: CallRecord, guestId: string, name: string): CallRecord {
   const g = rec.guests.find((x) => x.id === guestId)
@@ -177,9 +204,9 @@ export function isRinging(rec: CallRecord, userId: string, now: Date): boolean {
   // A windowed meeting rings its colleagues only when it starts right away on our own server.
   const { scheduledStart, externalUrl, startedAt } = rec.call
   if (scheduledStart && (externalUrl !== null || scheduledStart.getTime() > startedAt.getTime())) return false
-  if (now.getTime() >= ringUntil(rec).getTime()) return false
   const p = rec.participants.find((x) => x.userId === userId)
-  return !!p && p.response === 'none' && !inRoom(p)
+  if (!p || now.getTime() >= Math.max(rec.call.startedAt.getTime() + RING_TIMEOUT_MS, ringEndOf(p))) return false
+  return p.response === 'none' && !inRoom(p)
 }
 
 /**

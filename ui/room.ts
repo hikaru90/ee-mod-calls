@@ -18,6 +18,12 @@ export type RoomSignal =
   | { type: 'media'; device: Device; on: boolean }
   /** The browser blocks sound until the person interacts with the page: offer startAudio(). */
   | { type: 'audio'; blocked: boolean }
+  /**
+   * The system may have given the call's media back (wish d934eec7: a phone call or another app
+   * interrupted it): the page regained focus, the audio session is no longer interrupted, or a call
+   * <audio> was paused by the system. The call view runs resume().
+   */
+  | { type: 'resumable' }
 
 export type CallRoom = {
   connect(url: string, token: string): Promise<void>
@@ -33,10 +39,11 @@ export type CallRoom = {
   switchDevice(kind: DeviceKind, deviceId: string): Promise<void>
   /**
    * Video quality (camera capture resolution) and noise cancellation (the
-   * browser's noiseSuppression / echoCancellation / autoGainControl) from now
-   * on; a camera or microphone that is on restarts with them.
+   * browser's noiseSuppression; echo cancellation and auto gain always on)
+   * from now on; a camera or microphone that is on restarts with them.
+   * `company.noiseSuppression` false: off whatever I chose (an admin's setting).
    */
-  applyMedia(settings: MediaSettings): Promise<void>
+  applyMedia(settings: MediaSettings, company: { noiseSuppression: boolean }): Promise<void>
   /** The device in use for this kind, as far as the room knows (null: not decided yet). */
   activeDevice(kind: DeviceKind): string | null
   /**
@@ -52,9 +59,10 @@ export type CallRoom = {
    */
   listenWhileMuted(onLevel: (level: number) => void): Promise<() => void>
   /**
-   * The page is visible again (a phone switched back from another app): play
-   * remote audio again and restart my microphone if the system ended it
-   * (unless I am muted). Resolves whether call sound plays now.
+   * The page is visible again (a phone switched back from another app, a phone
+   * call ended): play remote audio and the video tiles again and restart my
+   * microphone and camera if the system ended them (unless I turned them off).
+   * Resolves whether call sound plays now.
    */
   resume(): Promise<boolean>
   /** Plays remote audio after a click when the browser blocked autoplay. */

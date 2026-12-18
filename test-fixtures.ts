@@ -7,6 +7,7 @@ import { MemoryChatStore } from './chat'
 import { livekitConfig, type RoomControl } from './livekit'
 import { MemoryCallsDirectory, MemoryCallsStore } from './memory-store'
 import { callsReporter } from './interactions'
+import { memoryCallSettingsStore } from './settings'
 import { createCallsService, type CallCalendarEvent, type CallsDeps, type CallSpeech, type MeetingNoticeKind } from './service'
 import { MemoryTranscriptStore } from './transcript'
 import { error } from '@sveltejs/kit'
@@ -132,12 +133,16 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     },
   }
   const removed: [string, string][] = []
+  const muted: [string, string][] = []
   const rooms: RoomControl = {
     async closeRoom(room) {
       closed.push(room)
     },
     async removeParticipant(room, identity) {
       removed.push([room, identity])
+    },
+    async muteMicrophone(room, identity) {
+      muted.push([room, identity])
     },
   }
   const mail = {
@@ -194,6 +199,7 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     },
   }
   const brainAnswers = new MemoryBrainAnswerStore()
+  const settings = memoryCallSettingsStore()
   const recapTodos = new MemoryRecapTodoStore((callId) => brainAnswers.recaps.get(callId)?.recap)
   const chat = new MemoryChatStore()
   const brainOut = () => {
@@ -272,6 +278,7 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     },
     brainAnswers,
     recapTodos,
+    settings,
     chat,
     calendar: {
       async place(userId, event) {
@@ -308,5 +315,5 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
   }
   const service = createCallsService(deps)
   const user = (userId: string) => ({ kind: 'user' as const, userId })
-  return { store, directory, contexts, closed, removed, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, recapTodos, chat, calendar, rings, waits, meetings, agenda, privacy, ledger, ledgerState, reporter }
+  return { store, directory, contexts, closed, removed, muted, settings, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, recapTodos, chat, calendar, rings, waits, meetings, agenda, privacy, ledger, ledgerState, reporter }
 }

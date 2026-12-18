@@ -1,4 +1,5 @@
 import {
+  AudioPresets,
   DisconnectReason,
   MediaDeviceFailure,
   Room,
@@ -69,16 +70,26 @@ export function createLiveKitRoom(): CallRoom {
   // must keep the call. Leaving for real is ActiveCall's pagehide (disconnect + hang-up).
   // VP9 is crisper per bit; backupCodec also publishes VP8 for subscribers that cannot decode VP9.
   // Screen share always gets 1080p30 at 5 Mbps; the camera's encoding follows the quality (applyMedia).
+  // Voice (wish eb7dafe6): Opus at up to 48 kbps with RED (redundant frames survive packet loss);
+  // no DTX — its comfort noise is the hiss and pumping people heard between words. The microphone
+  // starts with echo cancellation, noise suppression and auto gain on, mono (applyMedia keeps echo
+  // cancellation and auto gain on whatever is chosen).
   const room = new Room({
     adaptiveStream: true,
     dynacast: true,
     disconnectOnPageLeave: false,
+    audioCaptureDefaults: { ...audioCaptureOf(true, true) },
     publishDefaults: {
       videoCodec: 'vp9',
       backupCodec: true,
       screenShareEncoding: ScreenSharePresets.h1080fps30.encoding,
+      audioPreset: AudioPresets.music,
+      dtx: false,
+      red: true,
     },
   })
+  // The microphone constraints in use (applyMedia): the muted-level meter opens the device with the same ones.
+  let audioOpts = audioCaptureOf(true, true)
   // The quality the published camera was encoded with (encoding is fixed at publish time).
   let appliedQuality: VideoQuality | null = null
   const listeners = new Set<(s: RoomSignal) => void>()
@@ -99,6 +110,28 @@ export function createLiveKitRoom(): CallRoom {
   const audio = document.createElement('div')
   audio.hidden = true
   audio.dataset.testid = 'call-remote-audio'
+  // Wish d934eec7: a phone call (or another app taking the audio session) pauses the call's sound
+  // and video, often without the page ever being hidden (a ringing banner). Whenever the system may
+  // have given the media back, the call view resumes (resume() below): the page regains focus or
+  // is shown again, the audio session is no longer interrupted, or a call <audio> was paused by
+  // the system (it is played again; refused while the interruption lasts, retried on the next one).
+  const resumable = () => emit({ type: 'resumable' })
+  audio.addEventListener('pause', resumable, true)
+  const audioSession = (navigator as Navigator & { audioSession?: EventTarget & { state?: string } }).audioSession
+  const onAudioSession = () => {
+    if (audioSession?.state !== 'interrupted') resumable()
+  }
+  const watchSystem = (on: boolean) => {
+    if (on) {
+      window.addEventListener('focus', resumable)
+      window.addEventListener('pageshow', resumable)
+      audioSession?.addEventListener('statechange', onAudioSession)
+    } else {
+      window.removeEventListener('focus', resumable)
+      window.removeEventListener('pageshow', resumable)
+      audioSession?.removeEventListener('statechange', onAudioSession)
+    }
+  }
 
   const changed = () => emit({ type: 'participants' })
   room
@@ -113,7 +146,12 @@ export function createLiveKitRoom(): CallRoom {
       if (track.kind === Track.Kind.Audio) for (const el of track.detach()) el.remove()
       changed()
     })
-    .on(RoomEvent.TrackMuted, changed)
+    .on(RoomEvent.TrackMuted, (pub, participant) => {
+      // Muted by the server (an admin, or calls.mute): the controls show it (only I can unmute).
+      if (participant === room.localParticipant && pub.source === Track.Source.Microphone)
+        emit({ type: 'media', device: 'microphone', on: false })
+      changed()
+    })
     .on(RoomEvent.TrackUnmuted, changed)
     .on(RoomEvent.LocalTrackPublished, changed)
     .on(RoomEvent.LocalTrackUnpublished, (pub) => {
@@ -128,6 +166,7 @@ export function createLiveKitRoom(): CallRoom {
       emit({ type: 'audio', blocked: !room.canPlaybackAudio }),
     )
     .on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
+      watchSystem(false)
       audio.replaceChildren()
       audio.remove()
       emit({ type: 'disconnected', reason: endReasonOf(reason) })
@@ -153,6 +192,7 @@ export function createLiveKitRoom(): CallRoom {
   return {
     async connect(url, token) {
       document.body.append(audio)
+      watchSystem(true)
       await room.connect(url, token)
       if (!room.canPlaybackAudio) emit({ type: 'audio', blocked: true })
     },
@@ -176,10 +216,10 @@ export function createLiveKitRoom(): CallRoom {
         )
       }
     },
-    async applyMedia(settings: MediaSettings) {
+    async applyMedia(settings: MediaSettings, company: { noiseSuppression: boolean }) {
       const video = videoCaptureOf(settings.videoQuality)
       const encoding = videoEncodingOf(settings.videoQuality)
-      const audioOpts = audioCaptureOf(settings.noiseCancellation)
+      audioOpts = audioCaptureOf(settings.noiseCancellation, company.noiseSuppression)
       // What the next camera / microphone starts and publishes with (read when a track is created
       // and published). A key with no value is left out, never set to undefined (livekit-client
       // reads Object.keys of what it finds and throws on undefined).
@@ -209,7 +249,10 @@ export function createLiveKitRoom(): CallRoom {
         if (wasOn && !lp.getTrackPublication(Track.Source.Camera)?.track)
           throw new MediaError('other', 'camera did not restart at the new quality')
       }
-      if (mic) await mic.restartTrack(audioOpts)
+      // The device in use goes along: LiveKit's restart drops every constraint when it has no deviceId
+      // (the noise switch then did nothing and the microphone fell back to the system default).
+      const deviceId = room.getActiveDevice('audioinput')
+      if (mic) await mic.restartTrack(deviceId ? { ...audioOpts, deviceId } : audioOpts)
       // Only after the camera took it: a failed republish is retried on the next apply.
       appliedQuality = settings.videoQuality
     },
@@ -226,8 +269,15 @@ export function createLiveKitRoom(): CallRoom {
     },
     async listenWhileMuted(onLevel) {
       const deviceId = room.getActiveDevice('audioinput')
+      // The same processing as the published microphone: a second capture of one device with other
+      // settings can switch the shared device's processing (echo cancellation) for both.
+      const processing = {
+        echoCancellation: audioOpts.echoCancellation,
+        noiseSuppression: audioOpts.noiseSuppression,
+        autoGainControl: audioOpts.autoGainControl,
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: deviceId ? { deviceId: { exact: deviceId } } : true,
+        audio: deviceId ? { ...processing, deviceId: { exact: deviceId } } : processing,
       })
       const context = new AudioContext()
       try {
@@ -252,12 +302,21 @@ export function createLiveKitRoom(): CallRoom {
       }
     },
     async resume() {
-      const mic = room.localParticipant.getTrackPublication(Track.Source.Microphone)
+      const lp = room.localParticipant
+      const mic = lp.getTrackPublication(Track.Source.Microphone)
       if (mic?.audioTrack && !mic.isMuted && mic.audioTrack.mediaStreamTrack.readyState === 'ended')
         await mic.audioTrack.restartTrack()
+      // The system ends the camera too during a phone call (the self view and what others see go black).
+      const cam = lp.getTrackPublication(Track.Source.Camera)
+      if (cam?.videoTrack && !cam.isMuted && cam.videoTrack.mediaStreamTrack.readyState === 'ended')
+        await cam.videoTrack.restartTrack()
       await room.startAudio()
       // A phone may pause the <audio> elements while another app is in front: play them again.
       for (const el of audio.querySelectorAll('audio')) if (el.paused) await el.play()
+      // ... and the call's <video> tiles (muted, so playing them needs no tap): paused, they stay black.
+      for (const el of document.querySelectorAll<HTMLVideoElement>('video[data-testid="call-video"]'))
+        if (el.paused && el.srcObject) await el.play()
+      changed()
       return room.canPlaybackAudio
     },
     async startAudio() {

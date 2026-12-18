@@ -1,6 +1,7 @@
 import { error, redirect } from '@sveltejs/kit'
 import { readerLocale } from 'eigen-sdk/official'
 import type { PageServerLoad } from 'eigen-sdk/official/ui/types'
+import { callPeople } from '../../../people'
 
 /**
  * /calls/[id]: the call page — a call's own tab, full-screen without the app
@@ -15,7 +16,14 @@ export const load = (async ({ locals, params, parent, request }) => {
   const { liveCallsService } = await import('../../../live')
   const { CallsError } = await import('../../../index')
   try {
-    return { shell: { callTab: true }, me: locals.user.id, call: await (await liveCallsService()).get(locals.user.id, params.id) }
+    const call = await (await liveCallsService()).get(locals.user.id, params.id)
+    // "Add people" (wish 521aa770): the company's members as privacy mode shows them to me.
+    const { directoryOf, privacyOf } = await import('eigen-sdk/official')
+    const { callsContext } = await import('../../../context')
+    const ctx = callsContext()
+    const [members, privacy] = await Promise.all([directoryOf(ctx).members(), privacyOf(ctx).forViewer(locals.user.id)])
+    const people = callPeople(members, privacy).map((p) => ({ id: p.id, name: p.name, image: p.image }))
+    return { shell: { callTab: true }, me: locals.user.id, call, people }
   } catch (err) {
     if (err instanceof CallsError && err.code === 'not_found') throw error(404, err.sentence(await readerLocale({ request, locals })))
     throw err

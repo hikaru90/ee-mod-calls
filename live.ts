@@ -29,6 +29,7 @@ import * as schema from './schema'
 import type { CallsDb } from './schema'
 import { dbBrainAnswerStore } from './brain-db-store'
 import { dbRecapTodoStore } from './recap-todo-db-store'
+import { dbCallSettingsStore } from './settings'
 import { liveBrain } from './brain-live'
 import { CALLS_CHAT_NOTIFY_CHANNEL, chatSeqOf, dbChatStore } from './chat-db-store'
 import { CALLS_NOTIFY_CHANNEL, dbCallsStore } from './db-store'
@@ -230,6 +231,7 @@ export function callsService(ports: CallsPorts, ctx: OfficialModuleContext = cal
       brain: liveCallBrain(ctx),
       brainAnswers: dbBrainAnswerStore(db),
       recapTodos: dbRecapTodoStore(db),
+      settings: dbCallSettingsStore(db),
       chat: dbChatStore(db),
       chatImages: chatImagesOf(ctx),
       // Privacy mode, read fresh for each viewer (the core's rule: names shown, never stored, masked).

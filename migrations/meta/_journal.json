@@ -15,6 +15,13 @@
       "when": 1797400000002,
       "tag": "0002_call_recap_todo",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797400000003,
+      "tag": "0003_call_setting",
+      "breakpoints": true
     }
   ]
 }

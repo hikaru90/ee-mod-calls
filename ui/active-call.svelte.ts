@@ -112,6 +112,8 @@ export class ActiveCall {
   #canChooseSpeaker = $state(false)
   #canShareScreen = $state(false)
   #mutedButSpeaking = $state(false)
+  /** From my join token: the company's noise suppression (admins switch it) and whether I may mute others. */
+  #company = $state<{ noiseSuppression: boolean; moderator: boolean }>({ noiseSuppression: true, moderator: false })
 
   readonly #deps: ActiveCallDeps
   #env: CallEnv | null = null
@@ -132,6 +134,9 @@ export class ActiveCall {
   /** Bumped on every start/stop, so a listen that resolves late is stopped at once. */
   #mutedListenTurn = 0
   #loudSince: number | null = null
+  /** A resume() runs (and another was asked for meanwhile). */
+  #resuming = false
+  #resumeAgain = false
   #quietSince: number | null = null
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- subscriber callbacks are never rendered
   #listeners = new Set<() => void>()
@@ -162,6 +167,14 @@ export class ActiveCall {
   /** Video quality and noise cancellation, as this browser remembers them. */
   get media() {
     return this.#media
+  }
+  /** The company lets microphones run noise suppression (wish 94e80c70: admins can switch it off for everyone). */
+  get companyNoiseSuppression() {
+    return this.#company.noiseSuppression
+  }
+  /** I am an admin in this call: I may mute others (calls.mute). */
+  get moderator() {
+    return this.#company.moderator
   }
   get devices() {
     return this.#devices
@@ -324,7 +337,7 @@ export class ActiveCall {
     this.#deviceProblem = null
     const next = { ...this.#media, ...patch }
     try {
-      await room.applyMedia(next)
+      await room.applyMedia(next, { noiseSuppression: this.#company.noiseSuppression })
     } catch (err) {
       this.#deviceProblem = m.calls_device_quality_failed({
         error: err instanceof Error ? err.message : String(err),
@@ -336,6 +349,20 @@ export class ActiveCall {
       saveMedia(this.#env.storage, patch)
     } catch (err) {
       console.error('[calls] remembering the call media settings failed', err)
+    }
+  }
+
+  /** An admin switched the company's noise suppression (calls.settings_set): my microphone takes it now. */
+  async companyNoiseChanged(on: boolean): Promise<void> {
+    this.#company = { ...this.#company, noiseSuppression: on }
+    const room = this.#room
+    if (!room) return
+    try {
+      await room.applyMedia(this.#media, { noiseSuppression: on })
+    } catch (err) {
+      this.#deviceProblem = m.calls_device_quality_failed({
+        error: err instanceof Error ? err.message : String(err),
+      })
     }
   }
 
@@ -385,8 +412,22 @@ export class ActiveCall {
   /** Back from another app: sound, microphone and wake lock again. */
   readonly #onVisibility = () => {
     if (this.#env?.doc.visibilityState !== 'visible') return
+    this.#resumeMedia()
+    this.#holdWakeLock()
+  }
+
+  /** The page is back, or the system gave the media back (a phone call ended): sound, video and my devices play again. */
+  #resumeMedia() {
+    if (this.#env?.doc.visibilityState !== 'visible') return
     const room = this.#room
     if (!room || this.#s.phase !== 'connected') return
+    // One resume at a time (focus, a paused <audio> and the audio session can all fire at once); a
+    // request while one runs runs once more after it.
+    if (this.#resuming) {
+      this.#resumeAgain = true
+      return
+    }
+    this.#resuming = true
     room
       .resume()
       .then((plays) => {
@@ -396,7 +437,13 @@ export class ActiveCall {
         console.error('[calls] resuming the call after the page came back failed', err)
         if (this.#room === room) this.#audioBlocked = true
       })
-    this.#holdWakeLock()
+      .finally(() => {
+        this.#resuming = false
+        if (this.#resumeAgain) {
+          this.#resumeAgain = false
+          this.#resumeMedia()
+        }
+      })
   }
   readonly #onDeviceChange = () => void this.refreshDevices()
 
@@ -428,6 +475,8 @@ export class ActiveCall {
       case 'audio':
         this.#audioBlocked = sig.blocked
         return
+      case 'resumable':
+        return this.#resumeMedia()
       case 'disconnected': {
         this.#dispatch({ type: 'disconnected', reason: sig.reason })
         this.#participants = []
@@ -603,6 +652,7 @@ export class ActiveCall {
       if (!mine || mine.response !== 'accepted') await this.#deps.client.accept(call.id)
       const t = await this.#deps.client.token(call.id)
       if (stale()) return
+      this.#company = { noiseSuppression: t.noiseSuppression, moderator: t.moderator }
       try {
         room = await this.#deps.createRoom()
       } catch (err) {
@@ -634,7 +684,7 @@ export class ActiveCall {
       await this.#applyRemembered(room, env)
       if (stale()) return
       this.#media = readMedia(env.storage)
-      await room.applyMedia(this.#media)
+      await room.applyMedia(this.#media, { noiseSuppression: this.#company.noiseSuppression })
       if (stale()) return
       if (this.#startWith.microphone) await this.turn('microphone', true)
       if (stale()) return

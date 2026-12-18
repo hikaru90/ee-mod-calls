@@ -18,6 +18,7 @@
     size = 'normal',
     class: className = '',
     style = '',
+    onmute = null,
   }: {
     tile: CallTile
     /** The active speaker. */
@@ -27,6 +28,8 @@
     size?: 'normal' | 'small'
     class?: string
     style?: string
+    /** Mute this person (an admin in the call, wish 94e80c70; calls.mute); null: no button. */
+    onmute?: (() => void) | null
   } = $props()
 
   function mediaStream(node: HTMLVideoElement, stream: MediaStream) {
@@ -82,4 +85,17 @@
     <span class="truncate" data-testid="call-tile-name">{tile.name}{tile.isLocal ? m.calls_tile_you_suffix() : ''}{tile.kind === 'screen' ? m.calls_tile_screen_suffix() : ''}</span>
     {#if tile.guest}<span class="shrink-0 rounded bg-white/15 px-1 text-[0.8125rem] leading-4 font-semibold tracking-wide uppercase" data-testid="call-guest-badge">{m.calls_tile_guest()}</span>{/if}
   </div>
+  {#if onmute && tile.kind === 'camera' && tile.micOn}
+    <button
+      type="button"
+      class={[
+        'absolute grid place-items-center rounded-md bg-black/60 text-white hover:bg-black/80',
+        size === 'small' ? 'top-1 right-1 size-6' : 'top-2 right-2 size-8',
+      ]}
+      aria-label={m.calls_tile_mute({ name: tile.name })}
+      title={m.calls_tile_mute({ name: tile.name })}
+      data-testid="call-tile-mute"
+      onclick={onmute}><MicOff class={size === 'small' ? 'size-3.5' : 'size-4'} /></button
+    >
+  {/if}
 </div>

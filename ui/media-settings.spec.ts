@@ -61,15 +61,20 @@ describe('media settings (a client media preference, remembered per browser)', (
   })
 
   it('maps noise cancellation to the three browser audio constraints', () => {
-    expect(audioCaptureOf(true)).toEqual({
+    // Echo cancellation and auto gain never switch off (wishes 7e06c2f4, 356ff420: no echo).
+    expect(audioCaptureOf(true, true)).toEqual({
       noiseSuppression: true,
       echoCancellation: true,
       autoGainControl: true,
+      channelCount: 1,
     })
-    expect(audioCaptureOf(false)).toEqual({
+    expect(audioCaptureOf(false, true)).toEqual({
       noiseSuppression: false,
-      echoCancellation: false,
-      autoGainControl: false,
+      echoCancellation: true,
+      autoGainControl: true,
+      channelCount: 1,
     })
+    // The company switched it off (wish 94e80c70): off whatever I chose.
+    expect(audioCaptureOf(true, false)).toMatchObject({ noiseSuppression: false, echoCancellation: true })
   })
 })

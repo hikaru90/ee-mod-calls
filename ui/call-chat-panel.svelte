@@ -6,6 +6,7 @@
   import { ErrorNotice } from 'eigen-sdk/official/ui'
   import { m } from './m'
   import { enterSends } from 'eigen-sdk/official/ui'
+  import { chatParts } from './chat-links'
   import { dictateInto } from 'eigen-sdk/official/ui'
   import { VoiceDictation } from 'eigen-sdk/official/ui'
 
@@ -169,9 +170,16 @@
           <!-- eslint-enable svelte/no-navigation-without-resolve -->
         {/if}
         {#if line.body}
-          <p class="mt-1 text-sm break-words whitespace-pre-wrap" data-testid="call-chat-body">
-            {line.body}
-          </p>
+          <!-- Addresses are links (wish 75913eac), opened in a new tab; the rest stays text. -->
+          <!-- eslint-disable svelte/no-navigation-without-resolve -->
+          <p class="mt-1 text-sm break-words whitespace-pre-wrap" data-testid="call-chat-body">{#each chatParts(line.body) as part, i (i)}{#if part.href}<a
+                  href={part.href}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  class="text-sky-300 underline underline-offset-2 hover:text-sky-200"
+                  data-testid="call-chat-link">{part.text}</a
+                >{:else}{part.text}{/if}{/each}</p>
+          <!-- eslint-enable svelte/no-navigation-without-resolve -->
         {/if}
       </li>
     {/each}

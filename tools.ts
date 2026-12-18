@@ -110,6 +110,21 @@ const scheduleInput = z
 const inviteInput = z
   .object({ call_id: z.string().min(1), guests: emails, time_zone: timeZone })
   .strict()
+const inviteMembersInput = z
+  .object({
+    call_id: z.string().min(1),
+    user_ids: z.array(z.string().min(1)).min(1).max(50).describe('colleagues to ring into the call (member ids)'),
+  })
+  .strict()
+const muteInput = z
+  .object({
+    call_id: z.string().min(1),
+    user_id: z.string().min(1).describe('whose microphone to mute: yourself, or (admins) anyone in the call'),
+  })
+  .strict()
+const settingsSetInput = z
+  .object({ noise_suppression: z.boolean().describe('false: no microphone in the company’s calls runs noise suppression (echo cancellation stays on)') })
+  .strict()
 const rescheduleInput = z
   .object({
     call_id: z.string().min(1),
@@ -307,6 +322,64 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
           guests: i.guests,
           timeZone: i.time_zone,
         })
+      },
+    },
+    {
+      name: 'calls.invite_members',
+      module: CALLS_MODULE_ID,
+      summary:
+        'Ring colleagues (members of the company) into a live call you are in — they get the incoming call now and join it with one click. Someone already in the call or ringing is left as they are; someone who declined or left rings again.',
+      auditClass: 'mutate',
+      approvalRisk: 'internal',
+      activity: (input: z.infer<typeof inviteMembersInput>) =>
+        `Rang ${input.user_ids.length} colleagues into call ${input.call_id}`,
+      inputSchema: inviteMembersInput,
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx, input) => {
+        const i = inviteMembersInput.parse(input)
+        return { call: await (await service()).inviteMembers(personOf(ctx), i.call_id, i.user_ids) }
+      },
+    },
+    {
+      name: 'calls.mute',
+      module: CALLS_MODULE_ID,
+      summary:
+        'Mute someone’s microphone in a live call: yourself, or — as an admin — anyone in it. Only they can unmute again.',
+      auditClass: 'mutate',
+      activity: (input: z.infer<typeof muteInput>) => `Muted ${input.user_id} in call ${input.call_id}`,
+      inputSchema: muteInput,
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx, input) => {
+        const i = muteInput.parse(input)
+        return (await service()).muteParticipant(personOf(ctx), i.call_id, i.user_id)
+      },
+    },
+    {
+      name: 'calls.settings_get',
+      module: CALLS_MODULE_ID,
+      summary: 'The company’s call settings: noise_suppression (whether microphones in calls run noise suppression).',
+      auditClass: 'read',
+      inputSchema: z.object({}).strict(),
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx) => {
+        const s = await (await service()).settings(personOf(ctx))
+        return { noise_suppression: s.noiseSuppression }
+      },
+    },
+    {
+      name: 'calls.settings_set',
+      module: CALLS_MODULE_ID,
+      summary:
+        'Admins: switch noise suppression for every microphone in the company’s calls (off when it makes voices sound processed or cut out; echo cancellation always stays on). Calls pick it up on their next join.',
+      auditClass: 'mutate',
+      activity: (input: z.infer<typeof settingsSetInput>) =>
+        `Turned noise suppression in calls ${input.noise_suppression ? 'on' : 'off'}`,
+      inputSchema: settingsSetInput,
+      permission: { roles: ['admin'] },
+      handler: async (ctx, input) => {
+        const i = settingsSetInput.parse(input)
+        const s = await (await service()).setNoiseSuppression(personOf(ctx), i.noise_suppression)
+        return { noise_suppression: s.noiseSuppression }
       },
     },
     {

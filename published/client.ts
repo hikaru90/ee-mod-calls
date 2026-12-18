@@ -9,6 +9,7 @@ export type CallChatMessageDto = import('./wire').CallChatMessageDto
 export type CallChatPage = import('./wire').CallChatPage
 export type CallDto = import('./wire').CallDto
 export type CallTokenDto = import('./wire').CallTokenDto
+export type CallSettingsDto = import('./wire').CallSettingsDto
 export type GuestJoinDto = import('./wire').GuestJoinDto
 export type ScheduleResult = import('./wire').ScheduleResult
 export type SharedBrainAnswerDto = import('./wire').SharedBrainAnswerDto
@@ -296,6 +297,28 @@ export function guestAgendaClient(linkToken: string): AgendaClient {
     next: (_id, pointId) => call(`${base}/next`, { method: 'POST', body: JSON.stringify({ pointId }) }),
     tick: (_id, pointId, done) => call(`${base}/tick`, { method: 'POST', body: JSON.stringify({ pointId, done }) }),
     set: null,
+  }
+}
+
+/**
+ * In a live call (wishes 521aa770, 94e80c70): ring colleagues into it, mute someone (myself, or
+ * anyone when I am an admin), and the company's noise suppression switch (admins). Each is the same
+ * service call as its tool (calls.invite_members, calls.mute, calls.settings_set).
+ */
+export type CallPeopleClient = {
+  inviteMembers(id: string, userIds: string[]): Promise<CallDto>
+  mute(id: string, identity: string): Promise<void>
+  setNoiseSuppression(on: boolean): Promise<CallSettingsDto>
+}
+
+export function callPeopleClient(): CallPeopleClient {
+  return {
+    inviteMembers: (id, userIds) => call(`${at(id)}/members`, { method: 'POST', body: JSON.stringify({ userIds }) }),
+    mute: async (id, identity) => {
+      await request<{ muted: string }>(`${at(id)}/mute`, { method: 'POST', body: JSON.stringify({ identity }) })
+    },
+    setNoiseSuppression: (on) =>
+      request<CallSettingsDto>('/api/calls/settings', { method: 'PUT', body: JSON.stringify({ noiseSuppression: on }) }),
   }
 }
 

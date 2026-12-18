@@ -299,6 +299,8 @@ export const fakeToken: CallTokenDto = {
   identity: 'ann',
   token: 'tok',
   expiresAt: '2026-11-11T09:10:00.000Z',
+  noiseSuppression: true,
+  moderator: false,
 }
 
 export const remotePerson = (over: Partial<CallParticipant> = {}): CallParticipant => ({

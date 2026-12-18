@@ -232,3 +232,11 @@ export const callChatMessages = pgTable(
 
 /** The module's tables on its own connection (live.ts callsDb). */
 export type CallsDb = PostgresJsDatabase<typeof import('./schema')>
+
+/** The company's call settings (module migration 0003, wish 94e80c70): one jsonb value per key, set by an admin. */
+export const callSettings = pgTable('call_setting', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+})

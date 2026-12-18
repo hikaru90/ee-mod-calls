@@ -14,12 +14,16 @@
   import ScreenShareOff from '@lucide/svelte/icons/screen-share-off'
   import Settings2 from '@lucide/svelte/icons/settings-2'
   import UserPlus from '@lucide/svelte/icons/user-plus'
+  import Users from '@lucide/svelte/icons/users'
   import Video from '@lucide/svelte/icons/video'
   import VideoOff from '@lucide/svelte/icons/video-off'
   import Volume2 from '@lucide/svelte/icons/volume-2'
   import X from '@lucide/svelte/icons/x'
   import { onDestroy, onMount } from 'svelte'
-  import type { AgendaClient, BrainClient, CallDto, CallsClient } from '../published/client'
+  import type { AgendaClient, BrainClient, CallDto, CallPeopleClient, CallsClient } from '../published/client'
+  import { shownProblemOf } from '../published/client'
+  import type { ShownError } from 'eigen-sdk/official/ui'
+  import AddPeople from './add-people.svelte'
   import { callClock } from './format'
   import { ErrorNotice } from 'eigen-sdk/official/ui'
   import { m } from './m'
@@ -79,6 +83,7 @@
     chatDictation = true,
     invite = null,
     agenda = null,
+    people = null,
   }: {
     active: ActiveCall
     call: CallDto
@@ -120,6 +125,12 @@
      * to a member who can add one.
      */
     agenda?: AgendaClient | null
+    /**
+     * Colleagues in the call (wishes 521aa770, 94e80c70): "Add people" rings members of the company
+     * into it with one click; an admin mutes someone from their tile and switches the company's
+     * noise suppression in the devices panel. null: none of these (a guest).
+     */
+    people?: { client: CallPeopleClient; members: { id: string; name: string; image: string | null }[] } | null
   } = $props()
 
   let brainOpen = $state(false)
@@ -147,6 +158,18 @@
   let opened = $state(false)
   let devicesOpen = $state(false)
   let inviteOpen = $state(false)
+  let addOpen = $state(false)
+  let muteError = $state<ShownError | null>(null)
+
+  /** An admin's mute button on someone else's tile (calls.mute); null for my own tile and for others. */
+  function muteOf(t: { identity: string; isLocal: boolean }): (() => void) | null {
+    const client = people?.client
+    if (!client || !active.moderator || t.isLocal) return null
+    return () => {
+      muteError = null
+      client.mute(call.id, t.identity).catch((err: unknown) => (muteError = shownProblemOf(err)))
+    }
+  }
 
   const mine = $derived(active.call?.id === call.id)
   const busy = $derived(!mine && active.inCall)
@@ -224,6 +247,7 @@
   function toggleDevices() {
     devicesOpen = !devicesOpen
     inviteOpen = false
+    addOpen = false
     if (devicesOpen) void active.refreshDevices()
   }
 
@@ -578,6 +602,7 @@
               {#each stage.tiles as t (t.key)}
                 <CallTile
                   tile={t}
+                  onmute={muteOf(t)}
                   emphasised={stage.tiles.length > 2 && t.identity === stage.speaker}
                   style="width:{grid.tileWidth}px;height:{grid.tileHeight}px"
                 />
@@ -585,7 +610,7 @@
             </div>
           {:else if stage.mode === 'pair'}
             <div class="relative size-full" data-testid="call-grid">
-              <CallTile tile={stage.main} fit={portrait ? 'cover' : 'contain'} class="size-full" />
+              <CallTile tile={stage.main} onmute={muteOf(stage.main)} fit={portrait ? 'cover' : 'contain'} class="size-full" />
               <!-- The self view floats over the other person's corner. -->
               <div
                 class="absolute right-2 bottom-2 z-[1] aspect-[3/4] w-24 sm:right-3 sm:bottom-3 sm:aspect-video sm:w-56"
@@ -600,7 +625,7 @@
               data-testid="call-grid"
             >
               <div class="min-h-0 min-w-0 flex-1">
-                <CallTile tile={stage.main} fit="contain" class="size-full" />
+                <CallTile tile={stage.main} onmute={muteOf(stage.main)} fit="contain" class="size-full" />
               </div>
               <div
                 class={[
@@ -613,6 +638,7 @@
                 {#each stage.strip as t (t.key)}
                   <CallTile
                     tile={t}
+                  onmute={muteOf(t)}
                     size="small"
                     emphasised={t.identity === stage.speaker && t.kind === 'camera'}
                     class={['shrink-0', wide ? 'aspect-video w-full' : 'h-full aspect-video'].join(
@@ -675,11 +701,37 @@
             />
           </div>
         </div>
+      {:else if addOpen && people}
+        <div
+          class="absolute inset-x-2 bottom-full z-20 mb-2 sm:inset-x-auto sm:right-1/2 sm:w-80 sm:translate-x-1/2"
+        >
+          <AddPeople
+            call={active.call ?? call}
+            {me}
+            members={people.members}
+            client={people.client}
+            onchange={(c) => active.update(c)}
+            onclose={() => (addOpen = false)}
+          />
+        </div>
       {:else if devicesOpen}
         <div
           class="absolute inset-x-2 bottom-full z-20 mb-2 sm:inset-x-auto sm:right-1/2 sm:w-80 sm:translate-x-1/2"
         >
-          <DevicePicker {active} onclose={() => (devicesOpen = false)} />
+          <DevicePicker {active} people={people?.client ?? null} onclose={() => (devicesOpen = false)} />
+        </div>
+      {:else if muteError}
+        <div
+          class="absolute inset-x-2 bottom-full z-20 mb-2 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-neutral-900 p-3 text-sm text-neutral-50 shadow-xl sm:inset-x-auto sm:right-1/2 sm:w-96 sm:translate-x-1/2"
+          data-testid="call-mute-error"
+        >
+          <ErrorNotice class="min-w-0 flex-1" error={muteError.error} agent={muteError.agent} attempted="Muting someone in a call" />
+          <button
+            type="button"
+            class="text-neutral-400 hover:text-white"
+            aria-label={m.calls_view_dismiss()}
+            onclick={() => (muteError = null)}><X class="size-4" /></button
+          >
         </div>
       {/if}
       <footer
@@ -788,6 +840,23 @@
               >{/if}</button
           >
         {/if}
+        {#if people && !(active.call ?? call).externalUrl}
+          <button
+            type="button"
+            class={[
+              'grid size-11 shrink-0 place-items-center rounded-full transition-colors sm:size-12',
+              addOpen
+                ? 'bg-white text-neutral-900 hover:bg-white/90'
+                : 'bg-white/15 text-white hover:bg-white/25',
+            ]}
+            aria-label={m.calls_view_add_people()}
+            title={m.calls_view_add_people_title()}
+            aria-expanded={addOpen}
+            data-testid="call-add-people-toggle"
+            onclick={() => ((addOpen = !addOpen), (devicesOpen = false), (inviteOpen = false))}
+            ><Users class="size-5" /></button
+          >
+        {/if}
         {#if invite}
           <button
             type="button"
@@ -801,7 +870,7 @@
             title={m.calls_view_invite_title()}
             aria-expanded={inviteOpen}
             data-testid="call-invite-toggle"
-            onclick={() => ((inviteOpen = !inviteOpen), (devicesOpen = false))}
+            onclick={() => ((inviteOpen = !inviteOpen), (devicesOpen = false), (addOpen = false))}
             ><UserPlus class="size-5" /></button
           >
         {/if}

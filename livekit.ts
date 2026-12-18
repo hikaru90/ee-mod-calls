@@ -101,6 +101,12 @@ export type RoomControl = {
   closeRoom(roomName: string): Promise<void>
   /** Disconnects one participant (a revoked guest). Someone not in the room is fine. */
   removeParticipant(roomName: string, identity: string): Promise<void>
+  /**
+   * Mutes one participant's microphone (wish 94e80c70: an admin mutes someone; anyone mutes
+   * themselves). Only the person can unmute again. Someone not in the room or without a microphone
+   * published is fine.
+   */
+  muteMicrophone(roomName: string, identity: string): Promise<void>
 }
 
 /** RoomServiceClient over LIVEKIT_API_URL (loopback, from ee). A room or person already gone is fine. */
@@ -119,6 +125,17 @@ export function liveRoomControl(config: () => LiveKitConfig): RoomControl {
     },
     async removeParticipant(roomName, identity) {
       await client().removeParticipant(roomName, identity).catch(goneIsFine)
+    },
+    async muteMicrophone(roomName, identity) {
+      const c = client()
+      const p = await c.getParticipant(roomName, identity).catch((err: unknown) => {
+        goneIsFine(err)
+        return null
+      })
+      if (!p) return
+      for (const t of p.tracks) {
+        if (t.source === TrackSource.MICROPHONE && !t.muted) await c.mutePublishedTrack(roomName, identity, t.sid, true).catch(goneIsFine)
+      }
     },
   }
 }

@@ -68,7 +68,17 @@ export function videoEncodingOf(q: VideoQuality): VideoEncoding | null {
   return null
 }
 
-/** Microphone capture: the browser's noise suppression, echo cancellation and auto gain, all together. */
-export function audioCaptureOf(on: boolean) {
-  return { noiseSuppression: on, echoCancellation: on, autoGainControl: on }
+/**
+ * Microphone capture. Echo cancellation and auto gain are always on: switching echo cancellation
+ * off with noise suppression made the others hear themselves (wishes 7e06c2f4, 356ff420). Noise
+ * suppression follows my choice, and is off for everyone when the company switched it off (admins,
+ * calls.settings_set). Mono: a call is speech, and stereo capture doubles the bitrate for nothing.
+ */
+export function audioCaptureOf(noiseSuppression: boolean, companyAllows: boolean) {
+  return {
+    echoCancellation: true,
+    noiseSuppression: noiseSuppression && companyAllows,
+    autoGainControl: true,
+    channelCount: 1,
+  }
 }

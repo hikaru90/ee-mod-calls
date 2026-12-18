@@ -182,5 +182,18 @@ export type BrainAnswerDto = { id: string; question: string; answer: string; ask
 
 export type CallGuestDto = { id: string; email: string; name: string | null; revoked: boolean; joined: boolean; inRoom: boolean }
 
-export type CallTokenDto = { url: string; room: string; identity: string; token: string; expiresAt: string }
+/** The company's call settings (wish 94e80c70; GET/PUT /api/calls/settings, calls.settings_get / calls.settings_set). */
+export type CallSettingsDto = { noiseSuppression: boolean }
+
+export type CallTokenDto = {
+  url: string
+  room: string
+  identity: string
+  token: string
+  expiresAt: string
+  /** The company's setting (wish 94e80c70): false — no one's microphone runs noise suppression (echo cancellation always does). */
+  noiseSuppression: boolean
+  /** The joiner is an admin (or owner): they may mute others in the call. */
+  moderator: boolean
+}
 
