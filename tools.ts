@@ -395,6 +395,17 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       },
     },
     {
+      name: 'calls.transcript_read',
+      module: CALLS_MODULE_ID,
+      summary:
+        'Read a call’s transcript with its chat, merged by time: who said or wrote what, and when (`segments`, `chat`). Only for someone who joined the call; the shared recap of it is calls.recap_get.',
+      auditClass: 'read',
+      inputSchema: callInput,
+      permission: { roles: ['admin', 'member', 'agent'] },
+      handler: async (ctx, input) =>
+        (await service()).transcript(personOf(ctx), callInput.parse(input).call_id),
+    },
+    {
       name: 'calls.transcript_delete',
       module: CALLS_MODULE_ID,
       summary:

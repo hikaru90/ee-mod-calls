@@ -175,6 +175,12 @@ describe('calls.* tools', () => {
     f.speech.next('Hallo')
     await f.service.transcribeChunk('ann', call.id, { bytes: new Uint8Array(3).fill(7), format: 'webm', durationMs: 30_000 })
     await f.service.end(f.user('ann'), call.id)
+    // Read it first (calls.transcript_read): who was in the call reads what was said.
+    expect(f.tool('calls.transcript_read').auditClass).toBe('read')
+    const read = (await f.tool('calls.transcript_read').handler(f.human('ben'), { call_id: call.id })) as {
+      segments: Array<{ text: string }>
+    }
+    expect(read.segments.map((s) => s.text)).toEqual(['Hallo'])
     expect(f.tool('calls.transcript_delete').approvalRisk).toBe('destructive')
     expect(await f.tool('calls.transcript_delete').handler(f.human('ben'), { call_id: call.id })).toEqual({ deleted: 1 })
     await expect(
