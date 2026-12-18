@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit'
+import { readerLocale } from 'eigen-sdk/official'
 import type { PageServerLoad } from 'eigen-sdk/official/ui/types'
 
 /**
@@ -7,7 +8,7 @@ import type { PageServerLoad } from 'eigen-sdk/official/ui/types'
  * service; a call I may not see is "not found"). Joining — accept, token,
  * room — happens in the browser.
  */
-export const load = (async ({ locals, params, parent }) => {
+export const load = (async ({ locals, params, parent, request }) => {
   // Layout loads finish inside the request before this load may redirect (round 6 X3b).
   await parent()
   if (!locals.user) throw redirect(302, '/login')
@@ -16,7 +17,7 @@ export const load = (async ({ locals, params, parent }) => {
   try {
     return { shell: { callTab: true }, me: locals.user.id, call: await (await liveCallsService()).get(locals.user.id, params.id) }
   } catch (err) {
-    if (err instanceof CallsError && err.code === 'not_found') throw error(404, 'Call not found')
+    if (err instanceof CallsError && err.code === 'not_found') throw error(404, err.sentence(await readerLocale({ request, locals })))
     throw err
   }
 }) satisfies PageServerLoad

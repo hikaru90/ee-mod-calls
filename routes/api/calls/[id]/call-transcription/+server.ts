@@ -11,7 +11,7 @@ export const _deps = {
 export const POST: RequestHandler = ({ locals, params, request }) =>
   callsRoute(
     'Turning the transcription of the call on or off',
-    locals.user,
+    { request, locals },
     _deps.service,
     async (userId, s) => {
       const { on } = await readJson(request)

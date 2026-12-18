@@ -8,14 +8,14 @@ export const _deps = {
 }
 
 /** Public: the call's chat as the guest reads it (`?since=<seq>`), while their link works and once they joined. */
-export const GET: RequestHandler = ({ params, url }) =>
-  guestRoute("Reading a call's chat from a guest link", _deps.service, async (s) =>
+export const GET: RequestHandler = ({ params, url, locals, request }) =>
+  guestRoute("Reading a call's chat from a guest link", { request, locals }, _deps.service, async (s) =>
     s.guestChat(params.token, chatSinceOf(url)),
   )
 
 /** Public: the guest writes a line (`{ body }`) as their guest name — only while they are in the room. */
-export const POST: RequestHandler = ({ params, request }) =>
-  guestRoute("Writing in a call's chat from a guest link", _deps.service, async (s) => {
+export const POST: RequestHandler = ({ params, request, locals }) =>
+  guestRoute("Writing in a call's chat from a guest link", { request, locals }, _deps.service, async (s) => {
     const { body } = await readJson(request)
     return { message: await s.guestPostChat(params.token, body) }
   })

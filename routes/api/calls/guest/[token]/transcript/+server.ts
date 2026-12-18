@@ -11,9 +11,9 @@ export const _deps = {
  * Public (the link is the proof): one chunk of the guest's own microphone →
  * `{ segment }` of the transcript, spoken by the guest, billed to the host.
  */
-export const POST: RequestHandler = async ({ params, request }) => {
-  const chunk = await readTranscriptChunk(request)
-  return guestRoute("Transcribing a chunk of a guest's microphone", _deps.service, (s) =>
+export const POST: RequestHandler = async ({ params, request, locals }) => {
+  const chunk = await readTranscriptChunk({ request, locals })
+  return guestRoute("Transcribing a chunk of a guest's microphone", { request, locals }, _deps.service, (s) =>
     s.guestTranscribeChunk(params.token, chunk),
   )
 }

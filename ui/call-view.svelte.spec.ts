@@ -7,7 +7,7 @@ import { MEDIA_KEY } from './media-settings'
 import { ActiveCall, type CallEnv } from './active-call.svelte'
 import { CallTranscription } from './call-transcription.svelte'
 import CallView from './call-view.svelte'
-import { FakeRoom, fakeCall, fakeEnv, fakeToken, memoryStorage, remotePerson } from './fake-room'
+import { FakeRoom, fakeCall, fakeEnv, fakeToken, memoryStorage, remotePerson } from './fake-room-fixtures'
 
 // A CSS selector inside a locator (vitest's documented locators.extend; Locator has no public .locator()).
 declare module 'vitest/browser' {

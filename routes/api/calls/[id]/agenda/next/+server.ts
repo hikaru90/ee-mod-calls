@@ -9,7 +9,7 @@ export const _deps = {
 
 /** POST `{ pointId? }`: the time cut — the next agenda point starts now (calls.agenda_next). */
 export const POST: RequestHandler = ({ locals, params, request }) =>
-  callsRoute('Starting the next agenda point in a call', locals.user, _deps.service, async (userId, s) => {
+  callsRoute('Starting the next agenda point in a call', { request, locals }, _deps.service, async (userId, s) => {
     const { pointId } = await readJson(request)
     return { call: await s.agendaNext(userId, params.id, pointId) }
   })

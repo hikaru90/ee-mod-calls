@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fakeCall } from './fake-room'
+import { fakeCall } from './fake-room-fixtures'
 import { canInviteGuests } from './invite-guests'
 
 describe('the invite option in a call (wish 698d3cd3)', () => {

@@ -8,10 +8,10 @@ export const _deps = {
 }
 
 /** POST: share my Company Brain answer with the colleagues in the call (from the Brain, asked by me). */
-export const POST: RequestHandler = ({ locals, params }) =>
+export const POST: RequestHandler = ({ locals, params, request }) =>
   callsRoute(
     'Sharing a Company Brain answer with the call',
-    locals.user,
+    { request, locals },
     _deps.service,
     async (userId, s) => ({ call: await s.shareBrainAnswer(userId, params.id, params.answerId) }),
   )

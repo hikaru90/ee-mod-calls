@@ -21,6 +21,7 @@ import {
   notificationsOf,
   toolErrorCode,
   chatImagesOf,
+  companyLocale,
   type OfficialModuleContext,
 } from 'eigen-sdk/official'
 import { callsContext } from './context'
@@ -81,7 +82,7 @@ const liveSpeech = (ctx: OfficialModuleContext): CallSpeech => async ({ userId, 
   try {
     return await ctx.llm.onCompanyProvider(() => speechOf(ctx).transcribe({ userId, audio, task: 'speech.stt', contentOrigin: 'memory' }))
   } catch (err) {
-    if (isLlmNotConfigured(err)) throw new CallsError('unavailable', err instanceof Error ? err.message : String(err))
+    if (isLlmNotConfigured(err)) throw new CallsError('unavailable', 'calls_err_speech_not_set_up')
     throw new Error(`speech to text failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
   }
 }
@@ -160,7 +161,7 @@ async function brainCall<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
   } catch (err) {
-    if (isLlmNotConfigured(err)) throw new CallsError('unavailable', err instanceof Error ? err.message : String(err))
+    if (isLlmNotConfigured(err)) throw new CallsError('unavailable', 'calls_err_ai_not_set_up')
     throw err
   }
 }
@@ -244,6 +245,7 @@ export function callsService(ports: CallsPorts, ctx: OfficialModuleContext = cal
       mail: liveCallsMail(ctx),
       origin: () => hubServices(ctx).origin(),
       companyName: () => installOf(ctx).company.name(),
+      companyLocale: () => companyLocale(),
       ring: liveRing(ctx),
       agendaJudge: liveAgendaJudge(ctx),
       interactions: reporter,

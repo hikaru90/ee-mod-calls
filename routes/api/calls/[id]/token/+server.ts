@@ -10,10 +10,10 @@ export const _deps = {
  * A LiveKit join token for this call's room (identity = the signed-in person,
  * ~10 minutes) and the wss:// URL to connect to. Only for people who accepted.
  */
-export const GET: RequestHandler = ({ locals, params }) =>
+export const GET: RequestHandler = ({ locals, params, request }) =>
   callsRoute(
     "Getting a join token for a call's room",
-    locals.user,
+    { request, locals },
     _deps.service,
     async (userId, s) => {
       const token = await s.token(userId, params.id)

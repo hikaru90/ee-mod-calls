@@ -4,6 +4,9 @@ import * as brainRoute from './[id]/brain/+server'
 import * as shareRoute from './[id]/brain/answers/[answerId]/share/+server'
 import * as askRoute from './[id]/brain/ask/+server'
 import * as recapRoute from './[id]/brain/recap/+server'
+import { bindTestReaderLocale } from 'eigen-sdk/official/test-kernel'
+
+bindTestReaderLocale('en')
 
 // The page host and actions (the one error shape) and the audio upload rules these routes run against.
 bindCallsTestHosts()

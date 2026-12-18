@@ -45,7 +45,7 @@ export const brainListening = (rec: CallRecord): boolean => isLive(rec.call.stat
 
 /** A member switches the Brain on (already on: nothing changes). Only in a live call. */
 export function brainOn(rec: CallRecord, userId: string, now: Date, id: string): CallRecord {
-  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
+  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_call_over')
   if (openListen(rec)) return rec
   return { ...rec, brainListens: [...rec.brainListens, { id, callId: rec.call.id, onBy: userId, onAt: now, offAt: null, offBy: null }] }
 }
@@ -59,7 +59,7 @@ export function brainOff(rec: CallRecord, userId: string, now: Date): CallRecord
 
 /** The asker shares one of their answers with the call (shared already: nothing changes). */
 export function shareBrainAnswer(rec: CallRecord, answer: Omit<SharedBrainAnswer, 'sharedAt'>, now: Date): CallRecord {
-  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
+  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_call_over')
   if (answer.callId !== rec.call.id) throw new Error(`calls: answer ${answer.id} belongs to another call`)
   if (rec.brainShared.some((s) => s.id === answer.id)) return rec
   return { ...rec, brainShared: [...rec.brainShared, { ...answer, sharedAt: now }] }

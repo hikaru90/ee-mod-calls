@@ -44,27 +44,27 @@ export const MAX_PLANNED_MINUTES = 600
 export type AgendaPointInput = { id?: string; title: string; plannedMinutes?: number | null }
 
 function parsePoint(raw: unknown): AgendaPointInput {
-  if (typeof raw !== 'object' || raw === null) throw new CallsError('invalid', 'an agenda point is { title, planned_minutes? }')
+  if (typeof raw !== 'object' || raw === null) throw new CallsError('invalid', 'calls_err_agenda_point_shape')
   const r = raw as Record<string, unknown>
-  if (typeof r.title !== 'string') throw new CallsError('invalid', 'an agenda point needs a title')
+  if (typeof r.title !== 'string') throw new CallsError('invalid', 'calls_err_agenda_point_title')
   const title = r.title.trim()
-  if (title === '') throw new CallsError('invalid', 'an agenda point needs a title')
-  if (title.length > MAX_AGENDA_TITLE) throw new CallsError('invalid', `an agenda point's title is at most ${MAX_AGENDA_TITLE} characters`)
+  if (title === '') throw new CallsError('invalid', 'calls_err_agenda_point_title')
+  if (title.length > MAX_AGENDA_TITLE) throw new CallsError('invalid', 'calls_err_agenda_title_too_long', { max: MAX_AGENDA_TITLE })
   const planned = r.plannedMinutes ?? null
   if (planned !== null && (typeof planned !== 'number' || !Number.isInteger(planned) || planned < 1 || planned > MAX_PLANNED_MINUTES)) {
-    throw new CallsError('invalid', `planned minutes are a whole number from 1 to ${MAX_PLANNED_MINUTES}`)
+    throw new CallsError('invalid', 'calls_err_planned_minutes', { max: MAX_PLANNED_MINUTES })
   }
-  if (r.id !== undefined && typeof r.id !== 'string') throw new CallsError('invalid', 'an agenda point id is text')
+  if (r.id !== undefined && typeof r.id !== 'string') throw new CallsError('invalid', 'calls_err_agenda_point_id')
   return { id: r.id as string | undefined, title, plannedMinutes: planned as number | null }
 }
 
 /** A typed agenda: 0–MAX_AGENDA_POINTS points, each checked. */
 export function parseAgenda(raw: unknown): AgendaPointInput[] {
-  if (!Array.isArray(raw)) throw new CallsError('invalid', 'the agenda is a list of points')
-  if (raw.length > MAX_AGENDA_POINTS) throw new CallsError('invalid', `an agenda has at most ${MAX_AGENDA_POINTS} points`)
+  if (!Array.isArray(raw)) throw new CallsError('invalid', 'calls_err_agenda_list')
+  if (raw.length > MAX_AGENDA_POINTS) throw new CallsError('invalid', 'calls_err_agenda_too_long', { max: MAX_AGENDA_POINTS })
   const points = raw.map(parsePoint)
   const ids = points.flatMap((p) => (p.id ? [p.id] : []))
-  if (new Set(ids).size !== ids.length) throw new CallsError('invalid', 'an agenda point appears twice')
+  if (new Set(ids).size !== ids.length) throw new CallsError('invalid', 'calls_err_agenda_point_twice')
   return points
 }
 
@@ -78,7 +78,7 @@ export function setAgenda(rec: CallRecord, points: readonly AgendaPointInput[], 
   const agenda = points.map((p): AgendaPoint => {
     if (p.id === undefined) return { id: newId(), title: p.title, plannedMinutes: p.plannedMinutes ?? null, startedAt: null, endedAt: null, doneAt: null, doneBy: null, reopenedAt: null }
     const was = known.get(p.id)
-    if (!was) throw new CallsError('conflict', 'that agenda point is no longer on the agenda')
+    if (!was) throw new CallsError('conflict', 'calls_err_agenda_point_gone')
     return { ...was, title: p.title, plannedMinutes: p.plannedMinutes ?? null }
   })
   return { ...rec, call: { ...rec.call, agenda } }
@@ -96,18 +96,18 @@ export const runningPoint = (agenda: readonly AgendaPoint[]) => agenda.find((p) 
  */
 export function nextPoint(rec: CallRecord, at: Date, pointId?: string): CallRecord {
   const agenda = rec.call.agenda
-  if (agenda.length === 0) throw new CallsError('conflict', 'this call has no agenda')
+  if (agenda.length === 0) throw new CallsError('conflict', 'calls_err_no_agenda')
   const t = at.toISOString()
   const running = runningPoint(agenda)
   let next: AgendaPoint | undefined
   if (pointId !== undefined) {
     next = agenda.find((p) => p.id === pointId)
-    if (!next) throw new CallsError('not_found', 'that agenda point is not on the agenda')
+    if (!next) throw new CallsError('not_found', 'calls_err_agenda_point_missing')
     if (next === running) return rec
   } else {
     const from = running ? agenda.indexOf(running) + 1 : 0
     next = agenda.slice(from).find((p) => p.startedAt === null && p.doneAt === null)
-    if (!next && !running) throw new CallsError('conflict', 'every agenda point has run')
+    if (!next && !running) throw new CallsError('conflict', 'calls_err_agenda_done')
   }
   const out = agenda.map((p) => {
     if (p === running) return { ...p, endedAt: t }
@@ -124,7 +124,7 @@ export function nextPoint(rec: CallRecord, at: Date, pointId?: string): CallReco
  */
 export function tickPoint(rec: CallRecord, pointId: string, done: boolean, by: string, at: Date): CallRecord {
   const point = rec.call.agenda.find((p) => p.id === pointId)
-  if (!point) throw new CallsError('not_found', 'that agenda point is not on the agenda')
+  if (!point) throw new CallsError('not_found', 'calls_err_agenda_point_missing')
   if (done === (point.doneAt !== null)) return rec
   if (by === AGENDA_BY_DECISION && (!done || point.reopenedAt !== null)) return rec
   const t = at.toISOString()

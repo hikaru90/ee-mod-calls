@@ -76,8 +76,8 @@ export function newCall(i: NewCallInput): CallRecord {
   })
   const invitees = [...new Set(i.invitees)].filter((u) => u !== i.startedBy)
   const window = i.window ?? null
-  if (window && i.contextKind !== 'meeting') throw new CallsError('invalid', 'only a meeting has a time slot')
-  if (window && window.end.getTime() <= window.start.getTime()) throw new CallsError('invalid', 'a meeting ends after it starts')
+  if (window && i.contextKind !== 'meeting') throw new CallsError('invalid', 'calls_err_meeting_slot_only')
+  if (window && window.end.getTime() <= window.start.getTime()) throw new CallsError('invalid', 'calls_err_ends_after_start')
   if (i.externalUrl && !window) throw new Error('calls: another provider’s link needs a windowed meeting')
   return {
     call: {
@@ -105,7 +105,7 @@ export function newCall(i: NewCallInput): CallRecord {
 
 /** Invite guests to a call: each gets an accepted participant row (they are never rung). */
 export function addGuests(rec: CallRecord, guests: Guest[], now: Date): CallRecord {
-  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
+  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_call_over')
   for (const g of guests) {
     if (g.callId !== rec.call.id) throw new Error(`calls: guest ${g.id} belongs to another call`)
     if (rec.guests.some((x) => x.id === g.id)) throw new Error(`calls: guest ${g.id} is already invited`)
@@ -125,7 +125,7 @@ export function addGuests(rec: CallRecord, guests: Guest[], now: Date): CallReco
 /** The name a guest gave on the guest page. */
 export function nameGuest(rec: CallRecord, guestId: string, name: string): CallRecord {
   const g = rec.guests.find((x) => x.id === guestId)
-  if (!g) throw new CallsError('not_found', 'guest not found')
+  if (!g) throw new CallsError('not_found', 'calls_err_guest_not_found')
   if (g.displayName === name) return rec
   return { ...rec, guests: rec.guests.map((x) => (x.id === guestId ? { ...x, displayName: name } : x)) }
 }
@@ -133,7 +133,7 @@ export function nameGuest(rec: CallRecord, guestId: string, name: string): CallR
 /** The host takes a guest's link back (whoever is in the room is removed by the service). */
 export function revokeGuest(rec: CallRecord, guestId: string, now: Date): CallRecord {
   const g = rec.guests.find((x) => x.id === guestId)
-  if (!g) throw new CallsError('not_found', 'guest not found')
+  if (!g) throw new CallsError('not_found', 'calls_err_guest_not_found')
   if (g.revokedAt) return rec
   return { ...rec, guests: rec.guests.map((x) => (x.id === guestId ? { ...x, revokedAt: now } : x)) }
 }
@@ -143,9 +143,9 @@ export function revokeGuest(rec: CallRecord, guestId: string, now: Date): CallRe
  * transcripts: consent per person, on by default). Only in a live call.
  */
 export function setTranscribe(rec: CallRecord, userId: string, on: boolean): CallRecord {
-  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
+  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_call_over')
   const p = participant(rec, userId)
-  if (!p) throw new CallsError('not_found', 'call not found')
+  if (!p) throw new CallsError('not_found', 'calls_err_call_not_found')
   if (p.transcribe === on) return rec
   return { ...rec, participants: rec.participants.map((x) => (x.userId === userId ? { ...x, transcribe: on } : x)) }
 }
@@ -157,9 +157,9 @@ export function setTranscribe(rec: CallRecord, userId: string, on: boolean): Cal
  * back (consent per person stays theirs).
  */
 export function setCallTranscription(rec: CallRecord, participantId: string, on: boolean): CallRecord {
-  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
+  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_call_over')
   const p = participant(rec, participantId)
-  if (!p || p.response !== 'accepted') throw new CallsError('conflict', 'join the call before switching its transcription')
+  if (!p || p.response !== 'accepted') throw new CallsError('conflict', 'calls_err_join_before_transcription')
   const offBy = on ? null : (rec.call.transcriptionOffBy ?? participantId)
   if (offBy === rec.call.transcriptionOffBy) return rec
   return { ...rec, call: { ...rec.call, transcriptionOffBy: offBy } }
@@ -249,7 +249,7 @@ function settle(rec: CallRecord, now: Date): CallRecord {
 
 /** The person says yes (or, when both call each other at once, the second caller joins the first call). */
 export function accept(rec: CallRecord, userId: string, now: Date): CallRecord {
-  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
+  if (!isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_call_over')
   if (participant(rec, userId)?.response === 'accepted') return rec
   return settle(patch(rec, userId, { response: 'accepted' }, now), now)
 }
@@ -331,9 +331,9 @@ export function forceEnd(rec: CallRecord, now: Date): CallRecord {
  * meeting that is still scheduled and that nobody joined yet; anything else is a conflict.
  */
 export function cancelMeeting(rec: CallRecord, now: Date): CallRecord {
-  if (rec.call.contextKind !== 'meeting' || !isWindowed(rec)) throw new CallsError('conflict', 'only a planned meeting can be called off')
+  if (rec.call.contextKind !== 'meeting' || !isWindowed(rec)) throw new CallsError('conflict', 'calls_err_cancel_planned_only')
   if (rec.call.state !== 'scheduled' || rec.participants.some((p) => p.joinedAt !== null)) {
-    throw new CallsError('conflict', 'this meeting already started or is over: end it instead')
+    throw new CallsError('conflict', 'calls_err_cannot_cancel_now')
   }
   return { ...rec, call: { ...rec.call, state: 'cancelled', endedAt: now } }
 }
@@ -343,9 +343,9 @@ export function cancelMeeting(rec: CallRecord, now: Date): CallRecord {
  * agenda; only a meeting still scheduled with nobody in it right now moves.
  */
 export function rescheduleMeeting(rec: CallRecord, window: { start: Date; end: Date }): CallRecord {
-  if (rec.call.contextKind !== 'meeting' || !isWindowed(rec)) throw new CallsError('conflict', 'only a planned meeting can be moved')
-  if (rec.call.state !== 'scheduled') throw new CallsError('conflict', 'this meeting is on now or over: it cannot be moved')
-  if (window.end.getTime() <= window.start.getTime()) throw new CallsError('invalid', 'a meeting ends after it starts')
+  if (rec.call.contextKind !== 'meeting' || !isWindowed(rec)) throw new CallsError('conflict', 'calls_err_move_planned_only')
+  if (rec.call.state !== 'scheduled') throw new CallsError('conflict', 'calls_err_cannot_move_now')
+  if (window.end.getTime() <= window.start.getTime()) throw new CallsError('invalid', 'calls_err_ends_after_start')
   return { ...rec, call: { ...rec.call, scheduledStart: window.start, scheduledEnd: window.end } }
 }
 

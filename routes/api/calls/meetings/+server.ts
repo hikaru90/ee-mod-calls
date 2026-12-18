@@ -16,7 +16,7 @@ export const _deps = {
 export const POST: RequestHandler = ({ locals, request }) =>
   callsRoute(
     'Scheduling a call from the New call dialog',
-    locals.user,
+    { request, locals },
     _deps.service,
     async (userId, s) => {
       const out = await s.schedule(

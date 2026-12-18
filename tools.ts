@@ -1,6 +1,6 @@
 import type { Actor, CallDto, CallsService, ScheduleResult } from './service'
 import { z } from 'zod'
-import { actsAsMember, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
+import { actsAsMember, toolLocale, type ToolContext, type ToolDescriptor } from 'eigen-sdk/official'
 import { MAX_AGENDA_POINTS, MAX_AGENDA_TITLE, MAX_PLANNED_MINUTES } from './agenda'
 import { MAX_CHAT_BODY } from './chat'
 import { CallsError } from './errors'
@@ -144,7 +144,7 @@ const chatImageReadInput = z
 /** Strict standard base64 (the bytes the multipart route receives). */
 function decodeBase64(s: string): Uint8Array {
   if (s.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(s))
-    throw new CallsError('invalid', 'content_base64 is not valid base64')
+    throw new CallsError('invalid', 'calls_err_base64')
   return new Uint8Array(Buffer.from(s, 'base64'))
 }
 
@@ -169,7 +169,7 @@ export function actorOf(ctx: ToolContext): Actor {
 /** A person's own act in their call: the agent on its own has none. */
 function personOf(ctx: ToolContext): string {
   if (ctx.principal.kind !== 'human')
-    throw new CallsError('forbidden', 'a person does this in their own calls')
+    throw new CallsError('forbidden', 'calls_err_person_only')
   return ctx.principal.id
 }
 
@@ -178,9 +178,25 @@ const invited = (out: unknown) =>
 
 const calledWhat = (call: CallDto | undefined) => (call ? call.title : 'a call')
 
+/** A Calls refusal from a tool reads in its caller's language (a person's own, else the company's). */
+function inCallersLanguage(tools: ToolDescriptor[]): ToolDescriptor[] {
+  return tools.map((tool) => ({
+    ...tool,
+    handler: async (ctx, input) => {
+      try {
+        return await tool.handler(ctx, input)
+      } catch (err) {
+        if (!(err instanceof CallsError)) throw err
+        err.message = err.sentence(await toolLocale(ctx))
+        throw err
+      }
+    },
+  }))
+}
+
 export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
   const { service, createTask } = opts
-  return [
+  return inCallersLanguage([
     {
       name: 'calls.list',
       module: CALLS_MODULE_ID,
@@ -590,5 +606,5 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
         return (await service()).chat(personOf(ctx), i.call_id, i.since)
       },
     },
-  ]
+  ])
 }

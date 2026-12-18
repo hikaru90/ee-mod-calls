@@ -1,4 +1,6 @@
-import { chatImageTooLargeMessage, MAX_CHAT_IMAGE_UPLOAD_BYTES } from 'eigen-sdk/official'
+import { MAX_CHAT_IMAGE_UPLOAD_BYTES } from 'eigen-sdk/official'
+
+const megabytes = (n: number) => `${Math.round((n / 1024 / 1024) * 10) / 10} MB`
 import type { TranscriptTurn } from './transcript'
 import { CallsError } from './errors'
 
@@ -77,13 +79,10 @@ export type ChatImageUpload = { name: string; mime: string; bytes: Uint8Array }
 /** A pasted image: a raster type, 1 byte – MAX_CHAT_IMAGE_UPLOAD_BYTES (before compression), a name (defaulted for a clipboard image). */
 export function parseChatImage(raw: ChatImageUpload): ChatImageUpload {
   if (!INLINE_IMAGE.test(raw.mime))
-    throw new CallsError(
-      'invalid',
-      'only images (PNG, JPEG, GIF, WebP, AVIF) can be pasted in the chat',
-    )
-  if (raw.bytes.byteLength === 0) throw new CallsError('invalid', 'the image is empty')
+    throw new CallsError('invalid', 'calls_err_images_only')
+  if (raw.bytes.byteLength === 0) throw new CallsError('invalid', 'calls_err_image_empty')
   if (raw.bytes.byteLength > MAX_CHAT_IMAGE_UPLOAD_BYTES)
-    throw new CallsError('invalid', chatImageTooLargeMessage(raw.name.trim() || 'image', raw.bytes.byteLength))
+    throw new CallsError('invalid', 'calls_err_image_upload_too_large', { name: raw.name.trim() || 'image', size: megabytes(raw.bytes.byteLength), max: megabytes(MAX_CHAT_IMAGE_UPLOAD_BYTES) })
   const name = raw.name.trim().slice(0, 200) || 'image'
   return { name, mime: raw.mime.toLowerCase(), bytes: raw.bytes }
 }
@@ -95,10 +94,10 @@ export const CHAT_PAGE = 200
 
 /** A typed line: trimmed, 1–MAX_CHAT_BODY characters. */
 export function parseChatBody(raw: unknown): string {
-  if (typeof raw !== 'string') throw new CallsError('invalid', 'a chat message is text')
+  if (typeof raw !== 'string') throw new CallsError('invalid', 'calls_err_chat_text')
   const body = raw.trim()
-  if (body === '') throw new CallsError('invalid', 'write something first')
-  if (body.length > MAX_CHAT_BODY) throw new CallsError('invalid', `a chat message is at most ${MAX_CHAT_BODY} characters`)
+  if (body === '') throw new CallsError('invalid', 'calls_err_write_first')
+  if (body.length > MAX_CHAT_BODY) throw new CallsError('invalid', 'calls_err_chat_too_long', { max: MAX_CHAT_BODY })
   return body
 }
 

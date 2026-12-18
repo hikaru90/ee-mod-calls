@@ -246,6 +246,7 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     mail,
     origin: async () => 'https://os.example.test',
     companyName: async () => 'Example Co',
+    companyLocale: async () => 'en' as const,
     transcripts,
     speech: async (input) => {
       speech.calls.push(input)

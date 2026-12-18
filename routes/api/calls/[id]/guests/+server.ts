@@ -9,7 +9,7 @@ export const _deps = {
 
 /** The host invites more guests ({ guests: [emails], timeZone }): new links, once, to copy. */
 export const POST: RequestHandler = ({ locals, params, request }) =>
-  callsRoute('Inviting guests to a call', locals.user, _deps.service, async (userId, s) => {
+  callsRoute('Inviting guests to a call', { request, locals }, _deps.service, async (userId, s) => {
     const body = await readJson(request)
     const out = await s.inviteGuests(userId, params.id, {
       guests: body.guests,

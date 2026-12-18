@@ -9,7 +9,7 @@ export const _deps = {
 
 /** POST `{ pointId, done }`: tick an agenda point done or untick it (calls.agenda_tick). */
 export const POST: RequestHandler = ({ locals, params, request }) =>
-  callsRoute('Ticking an agenda point in a call', locals.user, _deps.service, async (userId, s) => {
+  callsRoute('Ticking an agenda point in a call', { request, locals }, _deps.service, async (userId, s) => {
     const { pointId, done } = await readJson(request)
     return { call: await s.agendaTick(userId, params.id, pointId, done) }
   })

@@ -12,6 +12,9 @@ import * as hangupRoute from './[id]/hangup/+server'
 import * as tokenRoute from './[id]/token/+server'
 import * as webhookRoute from './livekit/+server'
 import * as streamRoute from './stream/+server'
+import { bindTestReaderLocale } from 'eigen-sdk/official/test-kernel'
+
+bindTestReaderLocale('en')
 
 // The page host and actions (the one error shape) and the audio upload rules these routes run against.
 bindCallsTestHosts()
@@ -97,6 +100,20 @@ describe('/api/calls/*', () => {
     )
     expect(res.status).toBe(400)
     expect(await res.json()).toMatchObject({ code: 'invalid' })
+  })
+
+  it('the refusal reads in the reader’s language (coreApi 1.12.0)', async () => {
+    wire()
+    bindTestReaderLocale('en', { people: { ann: 'de' } })
+    try {
+      const res = await callsRoute.POST(
+        ev({ locals: { user: { id: 'ann' } }, request: post({ contextKind: 'room' }) }),
+      )
+      expect(res.status).toBe(400)
+      expect(await res.json()).toMatchObject({ code: 'invalid', error: 'contextKind ist dm, channel oder meeting' })
+    } finally {
+      bindTestReaderLocale('en')
+    }
   })
 
   it('LiveKit not set up → 503 "Calls are not set up on this server"', async () => {

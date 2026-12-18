@@ -25,31 +25,31 @@ export const callsErrorStatus = (err: CallsError): number => STATUS[err.code]
 export function scheduleInputOf(body: Record<string, unknown>): ScheduleInput {
   const { userIds, guests, title, notes, startsAt, durationMinutes, externalUrl, inviteLater, timeZone, agenda } = body
   if (inviteLater !== undefined && typeof inviteLater !== 'boolean')
-    throw new CallsError('invalid', 'inviteLater must be true or false')
+    throw new CallsError('invalid', 'calls_err_invite_later_bool')
   if (
     userIds !== undefined &&
     (!Array.isArray(userIds) || userIds.some((u) => typeof u !== 'string'))
   ) {
-    throw new CallsError('invalid', 'userIds must be a list of ids')
+    throw new CallsError('invalid', 'calls_err_user_ids_list')
   }
   if (title !== undefined && title !== null && typeof title !== 'string')
-    throw new CallsError('invalid', 'title must be text')
+    throw new CallsError('invalid', 'calls_err_title_text')
   if (notes !== undefined && notes !== null && typeof notes !== 'string')
-    throw new CallsError('invalid', 'notes must be text')
+    throw new CallsError('invalid', 'calls_err_notes_text')
   if (startsAt !== undefined && startsAt !== null && typeof startsAt !== 'string')
-    throw new CallsError('invalid', 'startsAt is an ISO time or null (now)')
+    throw new CallsError('invalid', 'calls_err_starts_at_iso')
   const start = typeof startsAt === 'string' ? new Date(startsAt) : null
   if (start && Number.isNaN(start.getTime()))
-    throw new CallsError('invalid', 'startsAt is not a time')
+    throw new CallsError('invalid', 'calls_err_starts_at_not_time')
   if (
     durationMinutes !== undefined &&
     durationMinutes !== null &&
     typeof durationMinutes !== 'number'
   ) {
-    throw new CallsError('invalid', 'durationMinutes must be a number')
+    throw new CallsError('invalid', 'calls_err_duration_number')
   }
   if (externalUrl !== undefined && externalUrl !== null && typeof externalUrl !== 'string')
-    throw new CallsError('invalid', 'externalUrl must be text')
+    throw new CallsError('invalid', 'calls_err_external_url_text')
   return {
     userIds: userIds as string[] | undefined,
     guests,
@@ -72,25 +72,25 @@ export async function readJson(request: Request): Promise<Record<string, unknown
   } catch {
     // fall through
   }
-  throw new CallsError('invalid', 'expected a JSON object body')
+  throw new CallsError('invalid', 'calls_err_json_body')
 }
 
 /** POST /api/calls body → StartInput (shape only; the service decides the rest). */
 export function startInputOf(body: Record<string, unknown>): StartInput {
   const { contextKind, contextId, userIds, title } = body
   if (contextKind !== 'dm' && contextKind !== 'channel' && contextKind !== 'meeting') {
-    throw new CallsError('invalid', 'contextKind is dm, channel or meeting')
+    throw new CallsError('invalid', 'calls_err_context_kind')
   }
   if (contextId !== undefined && contextId !== null && typeof contextId !== 'string')
-    throw new CallsError('invalid', 'contextId must be a string')
+    throw new CallsError('invalid', 'calls_err_context_id_text')
   if (
     userIds !== undefined &&
     (!Array.isArray(userIds) || userIds.some((u) => typeof u !== 'string'))
   ) {
-    throw new CallsError('invalid', 'userIds must be a list of ids')
+    throw new CallsError('invalid', 'calls_err_user_ids_list')
   }
   if (title !== undefined && title !== null && typeof title !== 'string')
-    throw new CallsError('invalid', 'title must be text')
+    throw new CallsError('invalid', 'calls_err_title_text')
   return {
     contextKind,
     contextId: contextId ?? null,
@@ -105,7 +105,7 @@ export function chatSinceOf(url: URL): number | undefined {
   if (raw === null || raw === '') return undefined
   const seq = Number(raw)
   if (!/^[0-9]+$/.test(raw) || !Number.isSafeInteger(seq))
-    throw new CallsError('invalid', 'since is a message seq (a whole number, 0 or more)')
+    throw new CallsError('invalid', 'calls_err_since_seq')
   return seq
 }
 
@@ -117,10 +117,10 @@ export async function chatImageUploadOf(
   try {
     form = await request.formData()
   } catch {
-    throw new CallsError('invalid', 'expected a multipart upload with the image as `file`')
+    throw new CallsError('invalid', 'calls_err_multipart_image')
   }
   const file = form.get('file')
-  if (!(file instanceof File)) throw new CallsError('invalid', 'expected the image as `file`')
+  if (!(file instanceof File)) throw new CallsError('invalid', 'calls_err_image_as_file')
   return { name: file.name, mime: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }
 }
 

@@ -11,7 +11,7 @@ export const _deps = {
 export const POST: RequestHandler = ({ locals, params, request }) =>
   callsRoute(
     'Pasting an image in the chat of a call',
-    locals.user,
+    { request, locals },
     _deps.service,
     async (userId, s) => ({
       message: await s.postChatImage(userId, params.id, await chatImageUploadOf(request)),

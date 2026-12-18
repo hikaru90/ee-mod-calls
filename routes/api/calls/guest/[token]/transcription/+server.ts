@@ -8,8 +8,8 @@ export const _deps = {
 }
 
 /** Public: the guest turns the transcription of their own microphone on or off (`{ on }`). */
-export const POST: RequestHandler = ({ params, request }) =>
-  guestRoute('A guest turning their transcription on or off', _deps.service, async (s) => {
+export const POST: RequestHandler = ({ params, request, locals }) =>
+  guestRoute('A guest turning their transcription on or off', { request, locals }, _deps.service, async (s) => {
     const { on } = await readJson(request)
     return { call: await s.guestSetTranscription(params.token, on as boolean) }
   })

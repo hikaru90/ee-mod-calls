@@ -13,7 +13,7 @@ import { ActiveCall } from './active-call.svelte'
 import BrainRecap from './brain-recap.svelte'
 import { CallBrain } from './call-brain.svelte'
 import CallView from './call-view.svelte'
-import { FakeRoom, fakeCall, fakeEnv, fakeToken } from './fake-room'
+import { FakeRoom, fakeCall, fakeEnv, fakeToken } from './fake-room-fixtures'
 
 /**
  * The Company Brain in the call view (modules/calls/brain.ts): the indicator

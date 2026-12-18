@@ -8,8 +8,8 @@ export const _deps = {
 }
 
 /** Public: a guest in the call starts the next agenda point (`{ pointId? }`). */
-export const POST: RequestHandler = ({ params, request }) =>
-  guestRoute('A guest starting the next agenda point', _deps.service, async (s) => {
+export const POST: RequestHandler = ({ params, request, locals }) =>
+  guestRoute('A guest starting the next agenda point', { request, locals }, _deps.service, async (s) => {
     const { pointId } = await readJson(request)
     return { call: await s.guestAgendaNext(params.token, pointId) }
   })

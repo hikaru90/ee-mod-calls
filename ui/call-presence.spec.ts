@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CallPresence, type PresenceChannel, type PresenceMessage } from 'eigen-sdk/official/ui'
 import { ActiveCall } from './active-call.svelte'
-import { FakeRoom, fakeCall, fakeEnv, fakeToken } from './fake-room'
+import { FakeRoom, fakeCall, fakeEnv, fakeToken } from './fake-room-fixtures'
 
 // Ported from the core's src/lib/calls/call-presence.spec.ts: the core keeps CallPresence's own protocol
 // specs; this one checks Calls' real ActiveCall against it (the SDK's CallPresence, the one the call page uses).

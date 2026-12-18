@@ -8,10 +8,10 @@ export const _deps = {
 }
 
 /** GET: my own Company Brain answers in this call (private to me). */
-export const GET: RequestHandler = ({ locals, params }) =>
+export const GET: RequestHandler = ({ locals, params, request }) =>
   callsRoute(
     'Loading my Company Brain answers in a call',
-    locals.user,
+    { request, locals },
     _deps.service,
     async (userId, s) => ({ answers: await s.myBrainAnswers(userId, params.id) }),
   )
@@ -20,7 +20,7 @@ export const GET: RequestHandler = ({ locals, params }) =>
 export const POST: RequestHandler = ({ locals, params, request }) =>
   callsRoute(
     'Switching the Company Brain on or off in a call',
-    locals.user,
+    { request, locals },
     _deps.service,
     async (userId, s) => {
       const { on } = await readJson(request)

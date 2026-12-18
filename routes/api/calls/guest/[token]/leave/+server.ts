@@ -7,7 +7,7 @@ export const _deps = {
 }
 
 /** Public: the guest's hang-up button (keepalive on tab close). The meeting stays open for the others. */
-export const POST: RequestHandler = ({ params }) =>
-  guestRoute('A guest leaving a call', _deps.service, async (s) => ({
+export const POST: RequestHandler = ({ params, locals, request }) =>
+  guestRoute('A guest leaving a call', { request, locals }, _deps.service, async (s) => ({
     call: await s.guestLeave(params.token),
   }))

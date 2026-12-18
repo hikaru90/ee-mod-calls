@@ -7,6 +7,9 @@ import * as guestRoute from './guest/[token]/+server'
 import * as joinRoute from './guest/[token]/join/+server'
 import * as leaveRoute from './guest/[token]/leave/+server'
 import * as meetingsRoute from './meetings/+server'
+import { bindTestReaderLocale } from 'eigen-sdk/official/test-kernel'
+
+bindTestReaderLocale('en')
 
 // The page host and actions (the one error shape) and the audio upload rules these routes run against.
 bindCallsTestHosts()

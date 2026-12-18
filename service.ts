@@ -116,7 +116,8 @@ import {
   type CallsStore,
   type Guest,
 } from './store'
-import type { ModuleChatImages, ModulePrivacyView } from 'eigen-sdk/official'
+import type { Locale, ModuleChatImages, ModulePrivacyView } from 'eigen-sdk/official'
+import { callsErrorMessages } from './error-messages'
 import { MAX_CHUNK_BYTES, MAX_CHUNK_MS, MAX_SEGMENT_TEXT, mergeTurns, type TranscriptSegment, type TranscriptStore } from './transcript'
 
 /**
@@ -159,6 +160,8 @@ export type CallsDeps = {
   /** The console's public origin (guest links), read at use time. */
   origin: () => Promise<string>
   companyName: () => Promise<string | null>
+  /** The company's language: what a guest (no account) reads, and the words the server writes into a call (its derived title). */
+  companyLocale: () => Promise<Locale>
   /** Call transcript segments (./transcript.ts). */
   transcripts: TranscriptStore
   /** Speech to text for one chunk (the gateway's transcription, on the company's provider in the live wiring). */
@@ -377,7 +380,7 @@ const chatDto = (
 /** A chat cursor: absent (from the start) or a seq. */
 function chatSince(raw: unknown): number | undefined {
   if (raw === undefined || raw === null) return undefined
-  if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 0) throw new CallsError('invalid', 'since is a message seq (a whole number, 0 or more)')
+  if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 0) throw new CallsError('invalid', 'calls_err_since_seq')
   return raw
 }
 
@@ -526,14 +529,14 @@ export function createCallsService(d: CallsDeps) {
 
   /** The Company Brain is for the company's people: guests (and anyone else) are refused before any call is read. */
   async function brainMember(userId: string): Promise<void> {
-    if (!(await d.directory.role(userId))) throw new CallsError('forbidden', 'only people of the company can use the Company Brain')
+    if (!(await d.directory.role(userId))) throw new CallsError('forbidden', 'calls_err_brain_members_only')
   }
 
   /** In this live call right now (accepted it). */
   function inTheCall(rec: CallRecord, userId: string): void {
-    if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
+    if (!isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_call_over')
     const p = rec.participants.find((x) => x.userId === userId)
-    if (!p || p.response !== 'accepted') throw new CallsError('conflict', 'join the call first')
+    if (!p || p.response !== 'accepted') throw new CallsError('conflict', 'calls_err_join_first')
   }
 
   /** Who was in the call, by name (guests marked) — for the Brain's prompt. */
@@ -577,7 +580,7 @@ export function createCallsService(d: CallsDeps) {
       mergeTurns(heardTurns(shownSegments(s, await d.transcripts.list(id))), chatTurns(shownChat(s, await allChat(id)))),
       new Date(view.answeredAt ?? view.startedAt),
     )
-    if (said.trim() === '') throw new CallsError('conflict', 'No transcript for this call')
+    if (said.trim() === '') throw new CallsError('conflict', 'calls_err_no_transcript')
     const recap = (await d.brain.recap({ userId, callTitle: rec.call.title, people: peopleInCall(view), heard: said, whole: true })).trim()
     if (recap === '') throw new Error(`calls: the model gave an empty call recap (${id})`)
     await d.brainAnswers.saveCallRecap(id, userId, recap, now())
@@ -587,9 +590,9 @@ export function createCallsService(d: CallsDeps) {
   /** Who reads a call's shared recap: every company member; a DM call's, only its participants. */
   async function recapReadable(userId: string, id: string): Promise<CallRecord> {
     const rec = await d.store.get(id)
-    if (!rec) throw new CallsError('not_found', 'call not found')
+    if (!rec) throw new CallsError('not_found', 'calls_err_call_not_found')
     if (rec.call.contextKind === 'dm' && !(rec.participants.some((p) => p.userId === userId) && (await eligible(userId, rec)))) {
-      throw new CallsError('not_found', 'call not found')
+      throw new CallsError('not_found', 'calls_err_call_not_found')
     }
     return rec
   }
@@ -602,14 +605,14 @@ export function createCallsService(d: CallsDeps) {
     await brainMember(userId)
     const rec = await recapReadable(userId, id)
     const recap = (await d.brainAnswers.callRecaps([id])).get(id)
-    if (recap === undefined) throw new CallsError('conflict', 'This call has no summary yet')
+    if (recap === undefined) throw new CallsError('conflict', 'calls_err_no_summary')
     const kept = await d.recapTodos.list(id, recap)
     if (kept !== null) return { recap, todos: kept }
     const texts = await d.brain.recapTodos({ userId, callTitle: rec.call.title, recap })
     await d.recapTodos.save(id, recap, texts.map((text) => ({ id: newId(), text })))
     // Kept by this request or by one that read them at the same time; none: the recap was rewritten meanwhile.
     const read = await d.recapTodos.list(id, recap)
-    if (read === null) throw new CallsError('conflict', 'The summary was just rewritten. Open its to-dos again.')
+    if (read === null) throw new CallsError('conflict', 'calls_err_summary_rewritten')
     return { recap, todos: read }
   }
 
@@ -648,10 +651,10 @@ export function createCallsService(d: CallsDeps) {
       const c = await d.chatImages.compress(parsed)
       file = { name: c.name, mime: c.mime ?? parsed.mime, bytes: c.bytes }
     } catch (err) {
-      throw new CallsError('invalid', `the image could not be read (${err instanceof Error ? err.message : String(err)})`)
+      throw new CallsError('invalid', 'calls_err_image_unreadable')
     }
     if (file.bytes.byteLength > MAX_CHAT_IMAGE_BYTES)
-      throw new CallsError('invalid', `even compressed, the image is larger than ${MAX_CHAT_IMAGE_BYTES / 1024 / 1024} MB`)
+      throw new CallsError('invalid', 'calls_err_image_too_large', { mb: MAX_CHAT_IMAGE_BYTES / 1024 / 1024 })
     const imageId = newId()
     const at = now()
     await d.chat.addImage({
@@ -681,7 +684,7 @@ export function createCallsService(d: CallsDeps) {
     imageId: string,
   ): Promise<{ mime: string; bytes: Uint8Array }> {
     const img = await d.chat.image(callId, imageId)
-    if (!img) throw new CallsError('not_found', 'image not found')
+    if (!img) throw new CallsError('not_found', 'calls_err_image_not_found')
     return { mime: img.mime, bytes: img.bytes }
   }
 
@@ -694,22 +697,22 @@ export function createCallsService(d: CallsDeps) {
 
   /** A call on another provider has no chat of ours. */
   function chatHere(rec: CallRecord): void {
-    if (rec.call.externalUrl) throw new CallsError('conflict', 'this call takes place on another service')
+    if (rec.call.externalUrl) throw new CallsError('conflict', 'calls_err_other_service')
   }
 
   /** A guest's link, usable now, of a guest who joined with a name. */
   async function chattingGuest(token: string): Promise<{ rec: CallRecord; guest: Guest & { displayName: string } }> {
     const { rec, guest } = await usableGuest(token)
     chatHere(rec)
-    if (!guest.displayName) throw new CallsError('conflict', 'join the call first')
+    if (!guest.displayName) throw new CallsError('conflict', 'calls_err_join_first')
     return { rec, guest: { ...guest, displayName: guest.displayName } }
   }
 
   function parseQuestion(raw: unknown): string {
-    if (typeof raw !== 'string') throw new CallsError('invalid', 'question is text')
+    if (typeof raw !== 'string') throw new CallsError('invalid', 'calls_err_question_text')
     const q = raw.trim()
-    if (q === '') throw new CallsError('invalid', 'ask a question')
-    if (q.length > MAX_BRAIN_QUESTION) throw new CallsError('invalid', `a question is at most ${MAX_BRAIN_QUESTION} characters`)
+    if (q === '') throw new CallsError('invalid', 'calls_err_ask_question')
+    if (q.length > MAX_BRAIN_QUESTION) throw new CallsError('invalid', 'calls_err_question_too_long', { max: MAX_BRAIN_QUESTION })
     return q
   }
 
@@ -859,13 +862,13 @@ export function createCallsService(d: CallsDeps) {
   /** A planned meeting its organiser may change (move, call off): theirs, else refused. */
   async function organised(userId: string, id: string): Promise<CallRecord> {
     const rec = await visible(userId, id)
-    if (rec.call.startedBy !== userId) throw new CallsError('forbidden', 'only the person who set up the meeting can move or call it off')
+    if (rec.call.startedBy !== userId) throw new CallsError('forbidden', 'calls_err_organiser_only')
     return rec
   }
 
   async function mutate(id: string, change: (rec: CallRecord) => CallRecord): Promise<CallRecord> {
     const out = await d.store.mutate(id, change)
-    if (!out) throw new CallsError('not_found', 'call not found')
+    if (!out) throw new CallsError('not_found', 'calls_err_call_not_found')
     if (!sameRecord(out.before, out.after)) {
       await noticeRing(out.before, out.after)
       await noticeWaiting(out.after)
@@ -878,7 +881,7 @@ export function createCallsService(d: CallsDeps) {
   async function visible(userId: string, id: string): Promise<CallRecord> {
     const rec = await d.store.get(id)
     if (!rec || !(await eligible(userId, rec) || (!isLive(rec.call.state) && joinedIt(rec, userId) && (await d.directory.role(userId))))) {
-      throw new CallsError('not_found', 'call not found')
+      throw new CallsError('not_found', 'calls_err_call_not_found')
     }
     return isLive(rec.call.state) && current(rec) !== rec ? mutate(id, (r) => current(r)) : rec
   }
@@ -933,6 +936,7 @@ export function createCallsService(d: CallsDeps) {
     const mailer = await guestMailer(host.id)
     const mailConfigured = mailer.sentFrom !== null
     const companyName = await d.companyName()
+    const locale = await d.companyLocale()
     const invitations: GuestInvitation[] = []
     for (const g of guests) {
       const url = links.get(g.id)!
@@ -949,7 +953,7 @@ export function createCallsService(d: CallsDeps) {
         url,
         external: rec.call.externalUrl !== null,
         rescheduled: opts.rescheduled === true,
-      })
+      }, locale)
       try {
         await mailer.send(g.email, mail, host.email)
         invitations.push({ guestId: g.id, email: g.email, url, emailed: true, error: null })
@@ -964,26 +968,26 @@ export function createCallsService(d: CallsDeps) {
   /** The host (whoever started the call), as a person of the company. */
   async function hostOf(userId: string): Promise<{ id: string; name: string; email: string }> {
     const person = (await peopleById()).get(userId)
-    if (!person || !(await d.directory.role(userId))) throw new CallsError('forbidden', 'only members of the company can invite guests')
+    if (!person || !(await d.directory.role(userId))) throw new CallsError('forbidden', 'calls_err_invite_members_only')
     return { id: userId, name: displayName(person)!, email: person.email }
   }
 
   /** The guest a link belongs to, with their call; unknown links are not found. */
   async function guestByToken(token: string): Promise<{ rec: CallRecord; guest: Guest }> {
-    if (typeof token !== 'string' || token.length < 20 || token.length > 200) throw new CallsError('not_found', 'this link is not valid')
+    if (typeof token !== 'string' || token.length < 20 || token.length > 200) throw new CallsError('not_found', 'calls_err_link_invalid')
     const hash = hashGuestToken(token)
     const raw = await d.store.getByGuestTokenHash(hash)
     const guest = raw?.guests.find((g) => g.tokenHash === hash)
-    if (!raw || !guest) throw new CallsError('not_found', 'this link is not valid')
+    if (!raw || !guest) throw new CallsError('not_found', 'calls_err_link_invalid')
     const rec = isLive(raw.call.state) && current(raw) !== raw ? await mutate(raw.call.id, (r) => current(r)) : raw
     return { rec, guest: rec.guests.find((g) => g.id === guest.id)! }
   }
 
   const GUEST_REFUSAL: Record<Exclude<GuestLinkStatus, 'ok'>, CallsError> = {
-    too_early: new CallsError('conflict', 'this call has not opened yet'),
-    expired: new CallsError('conflict', 'this guest link has expired'),
-    over: new CallsError('conflict', 'this call is over'),
-    revoked: new CallsError('forbidden', 'this guest link was withdrawn by the host'),
+    too_early: new CallsError('conflict', 'calls_err_not_open_yet'),
+    expired: new CallsError('conflict', 'calls_err_guest_link_expired'),
+    over: new CallsError('conflict', 'calls_err_call_over'),
+    revoked: new CallsError('forbidden', 'calls_err_guest_link_withdrawn'),
   }
 
   /** A guest's link that works right now (or the reason it does not). */
@@ -996,14 +1000,14 @@ export function createCallsService(d: CallsDeps) {
 
   /** A chunk's shape: some audio, a duration the server can place on its clock. */
   function checkChunk(chunk: TranscriptChunk): void {
-    if (!(chunk.bytes instanceof Uint8Array) || chunk.bytes.length === 0) throw new CallsError('invalid', 'the audio chunk is empty')
-    if (chunk.bytes.length > MAX_CHUNK_BYTES) throw new CallsError('invalid', `an audio chunk is at most ${MAX_CHUNK_BYTES} bytes`)
+    if (!(chunk.bytes instanceof Uint8Array) || chunk.bytes.length === 0) throw new CallsError('invalid', 'calls_err_chunk_empty')
+    if (chunk.bytes.length > MAX_CHUNK_BYTES) throw new CallsError('invalid', 'calls_err_chunk_too_large', { max: MAX_CHUNK_BYTES })
     if (!Number.isInteger(chunk.durationMs) || chunk.durationMs <= 0 || chunk.durationMs > MAX_CHUNK_MS) {
-      throw new CallsError('invalid', `an audio chunk lasts 1 ms to ${MAX_CHUNK_MS / 1000} s`)
+      throw new CallsError('invalid', 'calls_err_chunk_duration', { max: MAX_CHUNK_MS / 1000 })
     }
     const age = chunk.ageMs ?? 0
     if (!Number.isInteger(age) || age < 0 || age > MAX_CHUNK_AGE_MS) {
-      throw new CallsError('invalid', `a chunk's age is 0 ms to ${MAX_CHUNK_AGE_MS / 3_600_000} h`)
+      throw new CallsError('invalid', 'calls_err_chunk_age', { max: MAX_CHUNK_AGE_MS / 3_600_000 })
     }
   }
 
@@ -1022,13 +1026,13 @@ export function createCallsService(d: CallsDeps) {
     if (!isLive(rec.call.state)) {
       const over = rec.call.endedAt
       const late = over !== null && startedAt.getTime() < over.getTime() && now().getTime() - over.getTime() <= LATE_CHUNK_MS
-      if (!late) throw new CallsError('conflict', 'this call is over')
+      if (!late) throw new CallsError('conflict', 'calls_err_call_over')
     }
-    if (rec.call.externalUrl) throw new CallsError('conflict', 'this call takes place on another service')
+    if (rec.call.externalUrl) throw new CallsError('conflict', 'calls_err_other_service')
     const p = rec.participants.find((x) => x.userId === participantId)
-    if (!p || p.response !== 'accepted') throw new CallsError('conflict', 'join the call before sending audio')
-    if (rec.call.transcriptionOffBy !== null) throw new CallsError('conflict', 'transcription of this call is off')
-    if (!p.transcribe) throw new CallsError('conflict', 'transcription of your microphone is off')
+    if (!p || p.response !== 'accepted') throw new CallsError('conflict', 'calls_err_join_before_audio')
+    if (rec.call.transcriptionOffBy !== null) throw new CallsError('conflict', 'calls_err_call_transcription_off')
+    if (!p.transcribe) throw new CallsError('conflict', 'calls_err_my_transcription_off')
   }
 
   /**
@@ -1110,7 +1114,7 @@ export function createCallsService(d: CallsDeps) {
 
   /** The agenda's actions, a member's or a guest's: only while the call is not over. */
   async function agendaAct(rec: CallRecord, change: (r: CallRecord) => CallRecord, viewer: { userId: string } | 'guest'): Promise<CallDto> {
-    if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
+    if (!isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_call_over')
     const forGuest = viewer === 'guest'
     return dto(await mutate(rec.call.id, change), await peopleFor(forGuest ? null : viewer.userId), { forGuest })
   }
@@ -1122,20 +1126,24 @@ export function createCallsService(d: CallsDeps) {
   }
 
   async function startMeeting(actor: Actor, input: StartInput): Promise<CallDto> {
-    if (input.contextId) throw new CallsError('invalid', 'a meeting belongs to no conversation; pass the people to invite')
+    if (input.contextId) throw new CallsError('invalid', 'calls_err_meeting_no_conversation')
     const starter = actor.kind === 'user' ? actor.userId : actor.id
     const invitees = [...new Set(input.userIds ?? [])].filter((u) => u !== starter)
-    if (invitees.length === 0) throw new CallsError('invalid', 'invite at least one person')
-    if (invitees.length > MAX_MEETING_INVITEES) throw new CallsError('invalid', `a meeting has at most ${MAX_MEETING_INVITEES} invitees`)
+    if (invitees.length === 0) throw new CallsError('invalid', 'calls_err_invite_one_person')
+    if (invitees.length > MAX_MEETING_INVITEES) throw new CallsError('invalid', 'calls_err_too_many_invitees', { max: MAX_MEETING_INVITEES })
     const people = await peopleById()
     const unknown: string[] = []
     for (const u of invitees) if (!people.has(u) || !(await d.directory.role(u))) unknown.push(u)
-    if (unknown.length > 0) throw new CallsError('invalid', `unknown people: ${unknown.join(', ')}`)
+    if (unknown.length > 0) throw new CallsError('invalid', 'calls_err_unknown_people', { ids: unknown.join(', ') })
     const typed = (input.title ?? '').trim()
-    if (typed.length > MAX_TITLE) throw new CallsError('invalid', `a meeting title is at most ${MAX_TITLE} characters`)
+    if (typed.length > MAX_TITLE) throw new CallsError('invalid', 'calls_err_title_too_long', { max: MAX_TITLE })
     // The derived title names the invitees as the starter is shown them: everyone in the call reads it.
     const shown = await peopleFor(starter)
-    const title = typed || `Meeting with ${invitees.map((u) => displayName(shown.get(u))).join(', ')}`.slice(0, MAX_TITLE)
+    const title =
+      typed ||
+      callsErrorMessages
+        .t('calls_text_meeting_with', await d.companyLocale(), { names: invitees.map((u) => displayName(shown.get(u))).join(', ') })
+        .slice(0, MAX_TITLE)
     const id = newId()
     const rec = newCall({
       id,
@@ -1156,14 +1164,14 @@ export function createCallsService(d: CallsDeps) {
 
   async function startInConversation(userId: string, kind: 'dm' | 'channel', input: StartInput): Promise<CallDto> {
     if ((input.userIds ?? []).length > 0 || input.title) {
-      throw new CallsError('invalid', 'a DM or channel call rings its members; invite people to a meeting instead')
+      throw new CallsError('invalid', 'calls_err_dm_rings_members')
     }
     const contextId = input.contextId
-    if (!contextId) throw new CallsError('invalid', 'which conversation? pass its id')
+    if (!contextId) throw new CallsError('invalid', 'calls_err_which_conversation')
     const ctx = await d.contexts.open(userId, kind, contextId)
-    if (!ctx) throw new CallsError('not_found', 'conversation not found')
+    if (!ctx) throw new CallsError('not_found', 'calls_err_conversation_not_found')
     const others = [...new Set(ctx.memberIds)].filter((u) => u !== userId)
-    if (others.length === 0) throw new CallsError('invalid', 'there is nobody else here to call')
+    if (others.length === 0) throw new CallsError('invalid', 'calls_err_nobody_to_call')
     // Both people calling each other at once: the second start answers the first call.
     for (let attempt = 0; attempt < 2; attempt++) {
       const existing = await d.store.liveForContext(kind, contextId)
@@ -1187,21 +1195,21 @@ export function createCallsService(d: CallsDeps) {
       }
       if (res.existing) return api.accept(userId, res.existing.call.id)
     }
-    throw new CallsError('conflict', 'another call in this conversation is starting; try again')
+    throw new CallsError('conflict', 'calls_err_call_starting')
   }
 
   const api = {
     async start(actor: Actor, input: StartInput): Promise<CallDto> {
       d.livekit() // fail loud before ringing anyone: nobody could join
       if (!(CALL_CONTEXT_KINDS as readonly string[]).includes(input.contextKind)) {
-        throw new CallsError('invalid', 'contextKind is dm, channel or meeting')
+        throw new CallsError('invalid', 'calls_err_context_kind')
       }
       if (actor.kind === 'user' && !(await d.directory.role(actor.userId))) {
-        throw new CallsError('forbidden', 'only members of the company can start calls')
+        throw new CallsError('forbidden', 'calls_err_start_members_only')
       }
       if (input.contextKind === 'meeting') return startMeeting(actor, input)
       if (actor.kind === 'agent') {
-        throw new CallsError('forbidden', 'the agent starts meetings only; a DM or channel call is started by a person in it')
+        throw new CallsError('forbidden', 'calls_err_agent_meetings_only')
       }
       return startInConversation(actor.userId, input.contextKind, input)
     },
@@ -1213,13 +1221,13 @@ export function createCallsService(d: CallsDeps) {
     /** calls.end: over for everyone. Only whoever started the call may. */
     async end(actor: Actor, id: string): Promise<CallDto> {
       const rec = await d.store.get(id)
-      if (!rec) throw new CallsError('not_found', 'call not found')
+      if (!rec) throw new CallsError('not_found', 'calls_err_call_not_found')
       if (actor.kind === 'agent') {
-        if (rec.call.startedBy !== actor.id) throw new CallsError('not_found', 'call not found')
+        if (rec.call.startedBy !== actor.id) throw new CallsError('not_found', 'calls_err_call_not_found')
       } else {
-        if (!(await eligible(actor.userId, rec))) throw new CallsError('not_found', 'call not found')
+        if (!(await eligible(actor.userId, rec))) throw new CallsError('not_found', 'calls_err_call_not_found')
         if (rec.call.startedBy !== actor.userId) {
-          throw new CallsError('forbidden', 'only the person who started the call can end it for everyone; hang up to leave')
+          throw new CallsError('forbidden', 'calls_err_end_only_starter')
         }
       }
       return dto(await mutate(id, (r) => forceEnd(r, now())), await peopleFor(actor.kind === 'user' ? actor.userId : actor.id))
@@ -1229,14 +1237,14 @@ export function createCallsService(d: CallsDeps) {
     async token(userId: string, id: string): Promise<CallTokenDto> {
       const cfg = d.livekit()
       const rec = await visible(userId, id)
-      if (!isLive(rec.call.state)) throw new CallsError('conflict', 'this call is over')
-      if (rec.call.externalUrl) throw new CallsError('conflict', `this call takes place on another service: ${rec.call.externalUrl}`)
+      if (!isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_call_over')
+      if (rec.call.externalUrl) throw new CallsError('conflict', 'calls_err_other_service_at', { url: rec.call.externalUrl })
       const p = rec.participants.find((x) => x.userId === userId)
-      if (!p || p.response !== 'accepted') throw new CallsError('conflict', 'accept the call before joining it')
+      if (!p || p.response !== 'accepted') throw new CallsError('conflict', 'calls_err_accept_first')
       // LiveKit shows this name to everyone in the room: named as no one in particular is shown it (privacy mode).
       const person = (await peopleFor(null)).get(userId)
       const name = displayName(person)
-      if (!name) throw new CallsError('not_found', 'call not found')
+      if (!name) throw new CallsError('not_found', 'calls_err_call_not_found')
       const t = await mintRoomToken(cfg, { room: rec.call.roomName, identity: userId, name })
       return { url: cfg.url, room: rec.call.roomName, identity: userId, token: t.token, expiresAt: t.expiresAt.toISOString() }
     },
@@ -1287,7 +1295,7 @@ export function createCallsService(d: CallsDeps) {
      * when company mail is set up, an invitation email.
      */
     async schedule(actor: Actor, input: ScheduleInput): Promise<ScheduleResult> {
-      if (actor.kind !== 'user') throw new CallsError('forbidden', 'a person schedules meetings with guests')
+      if (actor.kind !== 'user') throw new CallsError('forbidden', 'calls_err_person_schedules_guests')
       const externalUrl = input.externalUrl === undefined || input.externalUrl === null || input.externalUrl === '' ? null : parseExternalUrl(input.externalUrl)
       if (!externalUrl) d.livekit() // fail loud before inviting anyone: nobody could join
       const host = await hostOf(actor.userId)
@@ -1296,23 +1304,28 @@ export function createCallsService(d: CallsDeps) {
       const window = scheduleOf({ startsAt: input.startsAt ?? null, durationMinutes: input.durationMinutes ?? null }, now())
       const people = await peopleById()
       const invitees = [...new Set(input.userIds ?? [])].filter((u) => u !== host.id)
-      if (invitees.length > MAX_MEETING_INVITEES) throw new CallsError('invalid', `a meeting has at most ${MAX_MEETING_INVITEES} invitees`)
+      if (invitees.length > MAX_MEETING_INVITEES) throw new CallsError('invalid', 'calls_err_too_many_invitees', { max: MAX_MEETING_INVITEES })
       const unknown: string[] = []
       for (const u of invitees) if (!people.has(u) || !(await d.directory.role(u))) unknown.push(u)
-      if (unknown.length > 0) throw new CallsError('invalid', `unknown people: ${unknown.join(', ')}`)
+      if (unknown.length > 0) throw new CallsError('invalid', 'calls_err_unknown_people', { ids: unknown.join(', ') })
       const alone = invitees.length === 0 && emails.length === 0
       if (alone) {
-        if (!input.inviteLater) throw new CallsError('invalid', 'invite at least one guest or colleague')
-        if (externalUrl || input.startsAt) throw new CallsError('invalid', 'a call with nobody invited yet can only start now, on our own call server')
+        if (!input.inviteLater) throw new CallsError('invalid', 'calls_err_invite_one_guest')
+        if (externalUrl || input.startsAt) throw new CallsError('invalid', 'calls_err_nobody_invited_now')
       }
       const typed = (input.title ?? '').trim()
-      if (typed.length > MAX_TITLE) throw new CallsError('invalid', `a meeting title is at most ${MAX_TITLE} characters`)
+      if (typed.length > MAX_TITLE) throw new CallsError('invalid', 'calls_err_title_too_long', { max: MAX_TITLE })
       const notes = (input.notes ?? '').trim()
-      if (notes.length > MAX_NOTES) throw new CallsError('invalid', `meeting notes are at most ${MAX_NOTES} characters`)
+      if (notes.length > MAX_NOTES) throw new CallsError('invalid', 'calls_err_notes_too_long', { max: MAX_NOTES })
       // The derived title names the invitees as the host is shown them: everyone in the call reads it.
       const shown = await peopleFor(host.id)
       const names = [...invitees.map((u) => displayName(shown.get(u))!), ...emails]
-      const title = typed || (alone ? 'Call' : `Meeting with ${names.join(', ')}`.slice(0, MAX_TITLE))
+      const locale = await d.companyLocale()
+      const title =
+        typed ||
+        (alone
+          ? callsErrorMessages.t('calls_text_call_title', locale)
+          : callsErrorMessages.t('calls_text_meeting_with', locale, { names: names.join(', ') }).slice(0, MAX_TITLE))
       const id = newId()
       const base = newCall({
         id,
@@ -1360,17 +1373,17 @@ export function createCallsService(d: CallsDeps) {
     async inviteGuests(userId: string, id: string, input: { guests: unknown; timeZone: unknown }): Promise<ScheduleResult> {
       const rec = await visible(userId, id)
       if (isWindowed(rec)) {
-        if (rec.call.startedBy !== userId) throw new CallsError('forbidden', 'only the person who set up the meeting can invite guests')
+        if (rec.call.startedBy !== userId) throw new CallsError('forbidden', 'calls_err_organiser_invites')
       } else {
-        if (!isLive(current(rec).call.state)) throw new CallsError('conflict', 'this call is over')
+        if (!isLive(current(rec).call.state)) throw new CallsError('conflict', 'calls_err_call_over')
         const p = rec.participants.find((x) => x.userId === userId)
-        if (!p || p.response !== 'accepted') throw new CallsError('forbidden', 'join the call before inviting guests')
+        if (!p || p.response !== 'accepted') throw new CallsError('forbidden', 'calls_err_join_before_invite')
       }
       const host = await hostOf(userId)
       const timeZone = parseTimeZone(input.timeZone)
       const emails = parseGuestEmails(input.guests).filter((e) => !rec.guests.some((g) => g.email === e && !g.revokedAt))
       const { guests, links } = await inviteInto(rec, host, emails)
-      if (rec.guests.length + guests.length > 50) throw new CallsError('invalid', 'a meeting has at most 50 guest links')
+      if (rec.guests.length + guests.length > 50) throw new CallsError('invalid', 'calls_err_guest_links_max', { max: 50 })
       const after = guests.length > 0 ? await mutate(id, (r) => addGuests(r, guests, now())) : rec
       const sent = await sendInvitations(after, host, guests, links, timeZone)
       return { call: dto(after, await peopleFor(userId)), ...sent }
@@ -1380,8 +1393,8 @@ export function createCallsService(d: CallsDeps) {
     async revokeGuest(userId: string, id: string, guestId: string): Promise<CallDto> {
       const rec = await visible(userId, id)
       const guest = rec.guests.find((g) => g.id === guestId)
-      if (rec.call.startedBy !== userId && guest?.invitedBy !== userId) throw new CallsError('forbidden', 'only the host or whoever invited the guest can remove them')
-      if (!guest) throw new CallsError('not_found', 'guest not found')
+      if (rec.call.startedBy !== userId && guest?.invitedBy !== userId) throw new CallsError('forbidden', 'calls_err_remove_guest_only')
+      if (!guest) throw new CallsError('not_found', 'calls_err_guest_not_found')
       const after = await mutate(id, (r) => revokeGuest(r, guestId, now()))
       const p = after.participants.find((x) => x.userId === guestIdentity(guestId))
       if (p && inRoom(p) && !after.call.externalUrl) await d.rooms.removeParticipant(after.call.roomName, guestIdentity(guestId))
@@ -1403,9 +1416,10 @@ export function createCallsService(d: CallsDeps) {
       await noticeMeeting('cancelled', after, userId)
       const timeZone = await d.zoneOf(userId)
       const companyName = await d.companyName()
+      const locale = await d.companyLocale()
       const slot = guestSlot(rec.call)
       const mails = await mailGuests(after, host, () =>
-        cancellationEmail({ companyName, hostName: host.name, title: after.call.title, start: slot.start, end: slot.end, timeZone }),
+        cancellationEmail({ companyName, hostName: host.name, title: after.call.title, start: slot.start, end: slot.end, timeZone }, locale),
       )
       return { call: dto(after, await peopleFor(userId)), guestsMailed: mails.mailed, guestsNotMailed: mails.failed, sentFrom: mails.sentFrom }
     },
@@ -1452,7 +1466,7 @@ export function createCallsService(d: CallsDeps) {
       return {
         status,
         title: rec.call.title,
-        hostName: displayName(people.get(rec.call.startedBy)) ?? 'Your host',
+        hostName: displayName(people.get(rec.call.startedBy)) ?? callsErrorMessages.t('calls_text_your_host', await d.companyLocale()),
         companyName: await d.companyName(),
         scheduledStart: guestSlot(rec.call).start.toISOString(),
         scheduledEnd: guestSlot(rec.call).end.toISOString(),
@@ -1468,7 +1482,7 @@ export function createCallsService(d: CallsDeps) {
     async guestJoin(token: string, rawName: unknown): Promise<GuestJoinDto> {
       const name = parseGuestName(rawName)
       const { rec, guest } = await usableGuest(token)
-      if (rec.call.externalUrl) throw new CallsError('conflict', `this call takes place on another service: ${rec.call.externalUrl}`)
+      if (rec.call.externalUrl) throw new CallsError('conflict', 'calls_err_other_service_at', { url: rec.call.externalUrl })
       const cfg = d.livekit()
       const after = await mutate(rec.call.id, (r) => nameGuest(r, guest.id, name))
       const identity = guestIdentity(guest.id)
@@ -1501,7 +1515,7 @@ export function createCallsService(d: CallsDeps) {
       const rec = await visible(userId, id)
       transcribable(rec, userId, chunkStart(chunk, receivedAt))
       const name = displayName((await peopleById()).get(userId))
-      if (!name) throw new CallsError('not_found', 'call not found')
+      if (!name) throw new CallsError('not_found', 'calls_err_call_not_found')
       return transcribeInto(rec, { id: userId, kind: 'member', name, billedTo: userId }, chunk, receivedAt)
     },
 
@@ -1512,19 +1526,19 @@ export function createCallsService(d: CallsDeps) {
       const { rec, guest } = await usableGuest(token)
       const identity = guestIdentity(guest.id)
       transcribable(rec, identity, chunkStart(chunk, receivedAt))
-      if (!guest.displayName) throw new CallsError('conflict', 'join the call before sending audio')
+      if (!guest.displayName) throw new CallsError('conflict', 'calls_err_join_before_audio')
       return transcribeInto(rec, { id: identity, kind: 'guest', name: guest.displayName, billedTo: rec.call.startedBy }, chunk, receivedAt)
     },
 
     /** I turn the transcription of my own microphone on or off (everyone in the call sees it). */
     async setTranscription(userId: string, id: string, on: boolean): Promise<CallDto> {
-      if (typeof on !== 'boolean') throw new CallsError('invalid', 'on is true or false')
+      if (typeof on !== 'boolean') throw new CallsError('invalid', 'calls_err_on_bool')
       await visible(userId, id)
       return dto(await mutate(id, (r) => setTranscribe(r, userId, on)), await peopleFor(userId))
     },
 
     async guestSetTranscription(token: string, on: boolean): Promise<CallDto> {
-      if (typeof on !== 'boolean') throw new CallsError('invalid', 'on is true or false')
+      if (typeof on !== 'boolean') throw new CallsError('invalid', 'calls_err_on_bool')
       const { rec, guest } = await usableGuest(token)
       const after = await mutate(rec.call.id, (r) => setTranscribe(r, guestIdentity(guest.id), on))
       return dto(after, await peopleFor(null), { forGuest: true })
@@ -1537,13 +1551,13 @@ export function createCallsService(d: CallsDeps) {
      * sees it is off, and who turned it off.
      */
     async setCallTranscription(userId: string, id: string, on: boolean): Promise<CallDto> {
-      if (typeof on !== 'boolean') throw new CallsError('invalid', 'on is true or false')
+      if (typeof on !== 'boolean') throw new CallsError('invalid', 'calls_err_on_bool')
       await visible(userId, id)
       return dto(await mutate(id, (r) => setCallTranscription(r, userId, on)), await peopleFor(userId))
     },
 
     async guestSetCallTranscription(token: string, on: boolean): Promise<CallDto> {
-      if (typeof on !== 'boolean') throw new CallsError('invalid', 'on is true or false')
+      if (typeof on !== 'boolean') throw new CallsError('invalid', 'calls_err_on_bool')
       const { rec, guest } = await usableGuest(token)
       const after = await mutate(rec.call.id, (r) => setCallTranscription(r, guestIdentity(guest.id), on))
       return dto(after, await peopleFor(null), { forGuest: true })
@@ -1557,8 +1571,8 @@ export function createCallsService(d: CallsDeps) {
     async deleteTranscript(userId: string, id: string): Promise<{ deleted: number }> {
       const rec = current(await visible(userId, id))
       const p = rec.participants.find((x) => x.userId === userId)
-      if (!p || p.joinedAt === null) throw new CallsError('forbidden', 'only people who were in the call can delete its transcript')
-      if (isLive(rec.call.state)) throw new CallsError('conflict', 'the call is still on: turn its transcription off, and delete the transcript once it is over')
+      if (!p || p.joinedAt === null) throw new CallsError('forbidden', 'calls_err_transcript_delete_participants')
+      if (isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_transcript_delete_live')
       return { deleted: await d.transcripts.deleteForCall(id) }
     },
 
@@ -1570,7 +1584,7 @@ export function createCallsService(d: CallsDeps) {
     async transcript(userId: string, id: string): Promise<CallTranscriptDto> {
       const rec = await visible(userId, id)
       const p = rec.participants.find((x) => x.userId === userId)
-      if (!p || p.joinedAt === null) throw new CallsError('forbidden', 'only people who were in the call can read its transcript')
+      if (!p || p.joinedAt === null) throw new CallsError('forbidden', 'calls_err_transcript_read_participants')
       const segments = await d.transcripts.list(id)
       const s = await shownTo(userId)
       return {
@@ -1598,7 +1612,7 @@ export function createCallsService(d: CallsDeps) {
       inTheCall(rec, userId)
       chatHere(rec)
       const name = displayName((await peopleById()).get(userId))
-      if (!name) throw new CallsError('not_found', 'call not found')
+      if (!name) throw new CallsError('not_found', 'calls_err_call_not_found')
       const line = await d.chat.add({
         callId: id,
         authorId: userId,
@@ -1620,7 +1634,7 @@ export function createCallsService(d: CallsDeps) {
       inTheCall(rec, userId)
       chatHere(rec)
       const name = displayName((await peopleById()).get(userId))
-      if (!name) throw new CallsError('not_found', 'call not found')
+      if (!name) throw new CallsError('not_found', 'calls_err_call_not_found')
       return addImageLine(id, { id: userId, kind: 'member', name: name.slice(0, 200) }, file)
     },
 
@@ -1631,7 +1645,7 @@ export function createCallsService(d: CallsDeps) {
       imageId: string,
     ): Promise<{ mime: string; bytes: Uint8Array }> {
       const rec = await visible(userId, id)
-      if (!readsChat(rec, userId)) throw new CallsError('not_found', 'image not found')
+      if (!readsChat(rec, userId)) throw new CallsError('not_found', 'calls_err_image_not_found')
       return imageOf(id, imageId)
     },
 
@@ -1639,7 +1653,7 @@ export function createCallsService(d: CallsDeps) {
     async chat(userId: string, id: string, since?: unknown): Promise<CallChatPage> {
       const after = chatSince(since)
       const rec = await visible(userId, id)
-      if (!readsChat(rec, userId)) throw new CallsError('forbidden', 'only people in the call read its chat')
+      if (!readsChat(rec, userId)) throw new CallsError('forbidden', 'calls_err_chat_participants')
       return chatPage(id, after, userId)
     },
 
@@ -1650,7 +1664,7 @@ export function createCallsService(d: CallsDeps) {
       const identity = guestIdentity(guest.id)
       const p = rec.participants.find((x) => x.userId === identity)
       if (!p || !inRoom(p))
-        throw new CallsError('conflict', 'join the call before writing in its chat')
+        throw new CallsError('conflict', 'calls_err_join_before_chat')
       const line = await d.chat.add({
         callId: rec.call.id,
         authorId: identity,
@@ -1668,7 +1682,7 @@ export function createCallsService(d: CallsDeps) {
       const identity = guestIdentity(guest.id)
       const p = rec.participants.find((x) => x.userId === identity)
       if (!p || !inRoom(p))
-        throw new CallsError('conflict', 'join the call before writing in its chat')
+        throw new CallsError('conflict', 'calls_err_join_before_chat')
       return addImageLine(
         rec.call.id,
         { id: identity, kind: 'guest', name: guest.displayName },
@@ -1724,7 +1738,7 @@ export function createCallsService(d: CallsDeps) {
      * in it). Everyone in the call sees the change. Nothing is answered here.
      */
     async setBrain(userId: string, id: string, on: boolean): Promise<CallDto> {
-      if (typeof on !== 'boolean') throw new CallsError('invalid', 'on is true or false')
+      if (typeof on !== 'boolean') throw new CallsError('invalid', 'calls_err_on_bool')
       await brainMember(userId)
       const rec = await visible(userId, id)
       inTheCall(rec, userId)
@@ -1749,7 +1763,7 @@ export function createCallsService(d: CallsDeps) {
 
     /** The time cut: the running point ends now and the next (or `pointId`) starts — anyone in the call. */
     async agendaNext(userId: string, id: string, pointId?: unknown): Promise<CallDto> {
-      if (pointId !== undefined && pointId !== null && typeof pointId !== 'string') throw new CallsError('invalid', 'point_id is text')
+      if (pointId !== undefined && pointId !== null && typeof pointId !== 'string') throw new CallsError('invalid', 'calls_err_point_id_text')
       const rec = await visible(userId, id)
       inTheCall(rec, userId)
       return agendaAct(rec, (r) => nextPoint(r, now(), (pointId ?? undefined) as string | undefined), { userId })
@@ -1757,13 +1771,13 @@ export function createCallsService(d: CallsDeps) {
 
     /** Tick a point done or untick it (a person's word: the transcript never ticks it again). */
     async agendaTick(userId: string, id: string, pointId: unknown, done: unknown): Promise<CallDto> {
-      if (typeof pointId !== 'string' || typeof done !== 'boolean') throw new CallsError('invalid', 'point_id is text and done is true or false')
+      if (typeof pointId !== 'string' || typeof done !== 'boolean') throw new CallsError('invalid', 'calls_err_point_id_done')
       return agendaAct(await visible(userId, id), (r) => tickPoint(r, pointId, done, userId, now()), { userId })
     },
 
     /** A guest in the call: the time cut. */
     async guestAgendaNext(token: string, pointId?: unknown): Promise<CallDto> {
-      if (pointId !== undefined && pointId !== null && typeof pointId !== 'string') throw new CallsError('invalid', 'point_id is text')
+      if (pointId !== undefined && pointId !== null && typeof pointId !== 'string') throw new CallsError('invalid', 'calls_err_point_id_text')
       const { rec, guest } = await usableGuest(token)
       inTheCall(rec, guestIdentity(guest.id))
       return agendaAct(rec, (r) => nextPoint(r, now(), (pointId ?? undefined) as string | undefined), 'guest')
@@ -1771,7 +1785,7 @@ export function createCallsService(d: CallsDeps) {
 
     /** A guest in the call: tick or untick a point. */
     async guestAgendaTick(token: string, pointId: unknown, done: unknown): Promise<CallDto> {
-      if (typeof pointId !== 'string' || typeof done !== 'boolean') throw new CallsError('invalid', 'point_id is text and done is true or false')
+      if (typeof pointId !== 'string' || typeof done !== 'boolean') throw new CallsError('invalid', 'calls_err_point_id_done')
       const { rec, guest } = await usableGuest(token)
       inTheCall(rec, guestIdentity(guest.id))
       return agendaAct(rec, (r) => tickPoint(r, pointId, done, guestIdentity(guest.id), now()), 'guest')
@@ -1787,11 +1801,11 @@ export function createCallsService(d: CallsDeps) {
       await brainMember(userId)
       const rec = await visible(userId, id)
       inTheCall(rec, userId)
-      if (!brainListening(rec)) throw new CallsError('conflict', 'the Company Brain is not listening to this call; switch it on first')
+      if (!brainListening(rec)) throw new CallsError('conflict', 'calls_err_brain_not_listening')
       // The answer is the asker's: the people in it are named as the asker is shown them (privacy mode).
       const s = await shownTo(userId)
       const askerName = displayName(s.people.get(userId))
-      if (!askerName) throw new CallsError('not_found', 'call not found')
+      if (!askerName) throw new CallsError('not_found', 'calls_err_call_not_found')
       const view = dto(rec, s.people)
       const heard = await heardText(rec, view, s)
       const text = (await d.brain.answer({ askerId: userId, askerName, question, callTitle: rec.call.title, people: peopleInCall(view), heard })).trim()
@@ -1816,11 +1830,11 @@ export function createCallsService(d: CallsDeps) {
 
     /** The asker shares one of their answers with the colleagues in the call (labelled: the Brain, asked by them). */
     async shareBrainAnswer(userId: string, id: string, answerId: unknown): Promise<CallDto> {
-      if (typeof answerId !== 'string') throw new CallsError('invalid', 'answerId is text')
+      if (typeof answerId !== 'string') throw new CallsError('invalid', 'calls_err_answer_id_text')
       await brainMember(userId)
       await visible(userId, id)
       const a = await d.brainAnswers.get(answerId)
-      if (!a || a.callId !== id || a.askedBy !== userId) throw new CallsError('not_found', 'answer not found')
+      if (!a || a.callId !== id || a.askedBy !== userId) throw new CallsError('not_found', 'calls_err_answer_not_found')
       const shared = { id: a.id, callId: a.callId, askedBy: a.askedBy, question: a.question, answer: a.answer, askedAt: a.askedAt }
       const after = await mutate(id, (r) => shareBrainAnswer(r, shared, now()))
       return dto(after, await peopleFor(userId))
@@ -1834,8 +1848,8 @@ export function createCallsService(d: CallsDeps) {
     async brainRecap(userId: string, id: string): Promise<{ recap: string }> {
       await brainMember(userId)
       const rec = await visible(userId, id)
-      if (isLive(rec.call.state)) throw new CallsError('conflict', 'the recap is there once the call is over')
-      if (!brainTurnedOnBy(rec).includes(userId)) throw new CallsError('forbidden', 'the recap is offered to whoever switched the Company Brain on')
+      if (isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_recap_after_call')
+      if (!brainTurnedOnBy(rec).includes(userId)) throw new CallsError('forbidden', 'calls_err_recap_for_brain_owner')
       return { recap: await writeCallRecap(userId, rec) }
     },
 
@@ -1849,8 +1863,8 @@ export function createCallsService(d: CallsDeps) {
       await brainMember(userId)
       const rec = await visible(userId, id)
       const p = rec.participants.find((x) => x.userId === userId)
-      if (!p || p.joinedAt === null) throw new CallsError('forbidden', 'only people who were in the call can write its recap')
-      if (isLive(rec.call.state)) throw new CallsError('conflict', 'the summary is there once the call is over')
+      if (!p || p.joinedAt === null) throw new CallsError('forbidden', 'calls_err_recap_participants')
+      if (isLive(rec.call.state)) throw new CallsError('conflict', 'calls_err_summary_after_call')
       return { summary: await writeCallRecap(userId, rec) }
     },
 
@@ -1886,10 +1900,10 @@ export function createCallsService(d: CallsDeps) {
       createTask: (title: string) => Promise<{ taskId: string }>,
     ): Promise<{ callId: string; taken: { todoId: string; taskId: string }[]; alreadyTaken: string[]; todos: RecapTodoDto[] }> {
       const ids = [...new Set(todoIds)]
-      if (ids.length === 0) throw new CallsError('invalid', 'Pick at least one to-do')
+      if (ids.length === 0) throw new CallsError('invalid', 'calls_err_pick_todo')
       const { recap, todos } = await currentRecapTodos(userId, id)
       const unknown = ids.filter((t) => !todos.some((x) => x.id === t))
-      if (unknown.length > 0) throw new CallsError('not_found', 'No such to-do in this summary (it may have been rewritten).')
+      if (unknown.length > 0) throw new CallsError('not_found', 'calls_err_no_such_todo')
       const taken: { todoId: string; taskId: string }[] = []
       const alreadyTaken: string[] = []
       for (const todoId of ids) {

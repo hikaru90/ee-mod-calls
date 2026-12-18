@@ -8,7 +8,7 @@ export const _deps = {
 }
 
 /** Public: the guest pastes an image (multipart `file`) — only while they are in the room. */
-export const POST: RequestHandler = ({ params, request }) =>
-  guestRoute("Pasting an image in a call's chat from a guest link", _deps.service, async (s) => ({
+export const POST: RequestHandler = ({ params, request, locals }) =>
+  guestRoute("Pasting an image in a call's chat from a guest link", { request, locals }, _deps.service, async (s) => ({
     message: await s.guestPostChatImage(params.token, await chatImageUploadOf(request)),
   }))

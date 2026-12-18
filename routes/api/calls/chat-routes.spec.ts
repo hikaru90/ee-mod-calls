@@ -3,6 +3,9 @@ import { guestIdentity } from '../../../state'
 import { bindCallsTestHosts, fixture } from '../../../test-fixtures'
 import * as chatRoute from './[id]/chat/+server'
 import * as guestChatRoute from './guest/[token]/chat/+server'
+import { bindTestReaderLocale } from 'eigen-sdk/official/test-kernel'
+
+bindTestReaderLocale('en')
 
 // The page host and actions (the one error shape) and the audio upload rules these routes run against.
 bindCallsTestHosts()

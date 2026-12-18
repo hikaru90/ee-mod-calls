@@ -3,7 +3,7 @@ import type { CallDto, LiveCallClient } from '../published/client'
 import { CallRequestError } from '../published/client'
 import { ActiveCall } from './active-call.svelte'
 import { CallTranscription, type ChunkRecorder } from './call-transcription.svelte'
-import { FakeRoom, fakeCall, fakeEnv, fakeToken } from './fake-room'
+import { FakeRoom, fakeCall, fakeEnv, fakeToken } from './fake-room-fixtures'
 
 /**
  * My own microphone in ~30 s chunks while I am in the call with the mic on and

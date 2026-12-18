@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CallRequestError } from '../published/client'
 import { DEVICES_KEY } from '../published/devices'
 import { ActiveCall, type CallEnv } from './active-call.svelte'
-import { FakeRoom, fakeCall, fakeEnv, fakeToken, memoryStorage, remotePerson } from './fake-room'
+import { FakeRoom, fakeCall, fakeEnv, fakeToken, memoryStorage, remotePerson } from './fake-room-fixtures'
 
 function setup(
   opts: { room?: FakeRoom; env?: Partial<CallEnv>; token?: () => Promise<typeof fakeToken> } = {},

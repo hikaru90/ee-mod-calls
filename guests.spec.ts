@@ -142,7 +142,7 @@ describe('the invitation email', () => {
       timeZone: 'Europe/Berlin',
       url: 'https://os.example.test/join/tok',
       external: false,
-    })
+    }, 'en')
     expect(mail.subject).toBe('Ann Example invited you to a video call: Kick-off <b>')
     expect(mail.text).toContain('https://os.example.test/join/tok')
     expect(mail.text).toContain('11:00') // 10:00 UTC = 11:00 in Berlin (CET)
@@ -162,8 +162,24 @@ describe('the invitation email', () => {
       timeZone: 'UTC',
       url: 'https://teams.example.com/l/meetup',
       external: true,
-    })
+    }, 'en')
     expect(mail.text).toContain('https://teams.example.com/l/meetup')
     expect(mail.text).not.toMatch(/no account/i)
+  })
+
+  it('reads in the language it is given: the company’s, for a guest with no account', () => {
+    const mail = invitationEmail({
+      companyName: null,
+      hostName: 'Ann Example',
+      title: 'Review',
+      start: at(min(60)),
+      end: at(min(90)),
+      timeZone: 'Europe/Berlin',
+      url: 'https://os.example.test/join/tok',
+      external: false,
+    }, 'de')
+    expect(mail.subject).toBe('Ann Example hat dich zu einem Videoanruf eingeladen: Review')
+    expect(mail.text).toContain('ohne Konto')
+    expect(mail.html).toContain('Am Anruf teilnehmen')
   })
 })

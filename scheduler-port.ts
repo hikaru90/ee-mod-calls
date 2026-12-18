@@ -1,11 +1,12 @@
 import type { CallsScheduler } from './published/ports'
+import { personLocale } from 'eigen-sdk/official'
 
 /**
  * The `calls.scheduler` port Calls gives Calendar (plan/calendar.md K3, plan/phase-module-releases.md
  * §11): a call on an event is booked through Calls' own schedule (the same service call as
  * calls.schedule and the New call dialog, as the same person), and a linked call must be one the
  * person is in. Calls provides it from official.ts (ports()).
- * A Calls refusal (CallsError) comes back as its code and sentence; Calendar shows it.
+ * A Calls refusal (CallsError) comes back as its code and sentence, in the person's language; Calendar shows it.
  */
 export function callsSchedulerPort(): CallsScheduler {
   const service = async () => (await import('./live')).liveCallsService()
@@ -31,7 +32,7 @@ export function callsSchedulerPort(): CallsScheduler {
         )
         return { ok: true, callId: out.call.id, invited: out.invitations.length }
       } catch (err) {
-        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.message }
+        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.sentence(await personLocale(userId)) }
         throw err
       }
     },
@@ -42,7 +43,7 @@ export function callsSchedulerPort(): CallsScheduler {
         const out = await calls.inviteGuests(userId, callId, { guests: input.guests, timeZone: input.timeZone })
         return { ok: true, invited: out.invitations.length }
       } catch (err) {
-        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.message }
+        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.sentence(await personLocale(userId)) }
         throw err
       }
     },
@@ -53,7 +54,7 @@ export function callsSchedulerPort(): CallsScheduler {
         await calls.reschedule(userId, callId, input)
         return { ok: true }
       } catch (err) {
-        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.message }
+        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.sentence(await personLocale(userId)) }
         throw err
       }
     },
@@ -64,7 +65,7 @@ export function callsSchedulerPort(): CallsScheduler {
         await calls.cancel(userId, callId)
         return { ok: true }
       } catch (err) {
-        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.message }
+        if (err instanceof CallsError) return { ok: false, code: err.code, message: err.sentence(await personLocale(userId)) }
         throw err
       }
     },

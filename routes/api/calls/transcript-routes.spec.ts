@@ -5,6 +5,9 @@ import * as transcriptRoute from './[id]/transcript/+server'
 import * as transcriptionRoute from './[id]/transcription/+server'
 import * as guestTranscriptRoute from './guest/[token]/transcript/+server'
 import * as guestTranscriptionRoute from './guest/[token]/transcription/+server'
+import { bindTestReaderLocale } from 'eigen-sdk/official/test-kernel'
+
+bindTestReaderLocale('en')
 
 // The page host and actions (the one error shape) and the audio upload rules these routes run against.
 bindCallsTestHosts()
@@ -130,7 +133,7 @@ describe('/api/calls/[id]/transcript', () => {
     const f = wire()
     const id = await liveDm(f)
     f.deps.speech = async () => {
-      throw new CallsError('unavailable', 'The owner sets up an OpenRouter key for speech')
+      throw new CallsError('unavailable', 'calls_err_speech_not_set_up')
     }
     const { createCallsService } = await import('../../../service')
     const service = createCallsService(f.deps)
@@ -138,7 +141,7 @@ describe('/api/calls/[id]/transcript', () => {
     const res = await transcriptRoute.POST(ev(as('ann', { params: { id }, request: chunk() })))
     expect(res.status).toBe(503)
     expect(await res.json()).toEqual({
-      error: 'The owner sets up an OpenRouter key for speech',
+      error: 'This server has no speech to text set up',
       code: 'unavailable',
       agent: expect.objectContaining({
         attempted: 'Transcribing a chunk of my microphone in a call',

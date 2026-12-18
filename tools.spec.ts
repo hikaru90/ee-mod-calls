@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { CALLS_TOOL_NAMES, CALLS_WRITE_TOOLS } from './manifest'
 import { fixture } from './test-fixtures'
 import { createCallsTools } from './tools'
+import { bindTestReaderLocale } from 'eigen-sdk/official/test-kernel'
+
+bindTestReaderLocale('en')
 
 function setup() {
   const f = fixture()
@@ -283,5 +286,24 @@ describe('calls.* tools', () => {
     await expect(
       tool('calls.chat_post').handler(human('ann'), { call_id: call.id, body: 'x', extra: 1 }),
     ).rejects.toThrow()
+  })
+
+  it('a refusal reads in the caller’s language: a person’s own, an agent’s the company’s (coreApi 1.12.0)', async () => {
+    bindTestReaderLocale('en', { people: { cat: 'de' }, company: 'de' })
+    try {
+      const { tool, human, agent } = setup()
+      const out = (await tool('calls.start').handler(human('ann'), { context_kind: 'dm', context_id: 'dm-ann-ben' })) as { call: { id: string } }
+      await expect(tool('calls.end').handler(human('cat'), { call_id: out.call.id })).rejects.toMatchObject({
+        code: 'not_found',
+        message: 'Anruf nicht gefunden',
+      })
+      await expect(tool('calls.end').handler(human('ann'), { call_id: 'nope' })).rejects.toMatchObject({ message: 'call not found' })
+      await expect(tool('calls.chat_read').handler(agent, { call_id: out.call.id })).rejects.toMatchObject({
+        code: 'forbidden',
+        message: 'Das tut eine Person in ihren eigenen Anrufen',
+      })
+    } finally {
+      bindTestReaderLocale('en')
+    }
   })
 })

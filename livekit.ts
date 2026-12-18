@@ -1,5 +1,5 @@
 import { AccessToken, RoomServiceClient, ServerError, TrackSource } from 'livekit-server-sdk'
-import { CALLS_NOT_SET_UP, CallsError } from './errors'
+import { CallsError } from './errors'
 import { GUEST_ATTRIBUTE, GUEST_ROLE } from './guest-attribute'
 
 /**
@@ -28,26 +28,26 @@ export type LiveKitConfig = {
 
 export function livekitConfig(env: Record<string, string | undefined> = process.env): LiveKitConfig {
   const missing = LIVEKIT_ENV.filter((name) => !env[name]?.trim())
-  if (missing.length > 0) throw new CallsError('not_configured', `${CALLS_NOT_SET_UP} (missing ${missing.join(', ')})`)
+  if (missing.length > 0) throw new CallsError('not_configured', 'calls_err_not_set_up_missing', { names: missing.join(', ') })
   const url = env.LIVEKIT_URL!.trim()
   let protocol: string
   try {
     protocol = new URL(url).protocol
   } catch {
-    throw new CallsError('not_configured', `${CALLS_NOT_SET_UP} (LIVEKIT_URL is not a URL)`)
+    throw new CallsError('not_configured', 'calls_err_not_set_up_livekit_url')
   }
   if (protocol !== 'wss:' && protocol !== 'ws:') {
-    throw new CallsError('not_configured', `${CALLS_NOT_SET_UP} (LIVEKIT_URL must be a ws:// or wss:// URL)`)
+    throw new CallsError('not_configured', 'calls_err_not_set_up_livekit_ws')
   }
   const apiUrl = env.LIVEKIT_API_URL!.trim()
   let apiProtocol: string
   try {
     apiProtocol = new URL(apiUrl).protocol
   } catch {
-    throw new CallsError('not_configured', `${CALLS_NOT_SET_UP} (LIVEKIT_API_URL is not a URL)`)
+    throw new CallsError('not_configured', 'calls_err_not_set_up_api_url')
   }
   if (apiProtocol !== 'http:' && apiProtocol !== 'https:') {
-    throw new CallsError('not_configured', `${CALLS_NOT_SET_UP} (LIVEKIT_API_URL must be an http:// or https:// URL)`)
+    throw new CallsError('not_configured', 'calls_err_not_set_up_api_http')
   }
   const cfg = { url, apiUrl, apiKey: env.LIVEKIT_API_KEY!.trim() } as LiveKitConfig
   Object.defineProperty(cfg, 'apiSecret', { value: env.LIVEKIT_API_SECRET!.trim(), enumerable: false })
@@ -80,7 +80,7 @@ export async function mintGuestToken(
   who: { room: string; identity: string; name: string; notAfter: Date; now: Date },
 ): Promise<RoomToken> {
   const left = Math.floor((who.notAfter.getTime() - who.now.getTime()) / 1000)
-  if (left <= 0) throw new CallsError('conflict', 'this guest link has expired')
+  if (left <= 0) throw new CallsError('conflict', 'calls_err_guest_link_expired')
   const ttl = Math.min(TOKEN_TTL_SECONDS, left)
   const at = new AccessToken(cfg.apiKey, cfg.apiSecret, { identity: who.identity, name: who.name, ttl, attributes: { [GUEST_ATTRIBUTE]: GUEST_ROLE } })
   at.addGrant({

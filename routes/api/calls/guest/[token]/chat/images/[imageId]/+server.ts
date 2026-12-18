@@ -9,7 +9,7 @@ export const _deps = {
 }
 
 /** Public: an image of the chat, as the guest reads it (while their link works). */
-export const GET: RequestHandler = ({ params }) =>
-  guestRoute("Opening an image of a call's chat from a guest link", _deps.service, async (s) =>
+export const GET: RequestHandler = ({ params, locals, request }) =>
+  guestRoute("Opening an image of a call's chat from a guest link", { request, locals }, _deps.service, async (s) =>
     chatImageResponse(await s.guestChatImage(params.token, params.imageId)),
   )

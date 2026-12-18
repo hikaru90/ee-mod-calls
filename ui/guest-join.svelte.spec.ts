@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-svelte'
 import { page } from 'vitest/browser'
 import { ActiveCall } from './active-call.svelte'
 import { CallTranscription } from './call-transcription.svelte'
-import { fakeCall, fakeEnv, FakeRoom, fakeToken } from './fake-room'
+import { fakeCall, fakeEnv, FakeRoom, fakeToken } from './fake-room-fixtures'
 import GuestJoin from './guest-join.svelte'
 
 /** The public guest page (proposal 844bab56): link states, name → preview → join. No server, no LiveKit. */

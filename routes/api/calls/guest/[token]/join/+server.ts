@@ -12,7 +12,7 @@ export const _deps = {
  * display name ({ name }) and gets a LiveKit token for this one room with
  * guest grants — only inside the link's window.
  */
-export const POST: RequestHandler = ({ params, request }) =>
-  guestRoute('A guest joining a call from their link', _deps.service, async (s) =>
+export const POST: RequestHandler = ({ params, request, locals }) =>
+  guestRoute('A guest joining a call from their link', { request, locals }, _deps.service, async (s) =>
     s.guestJoin(params.token, (await readJson(request)).name),
   )

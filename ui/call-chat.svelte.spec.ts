@@ -8,7 +8,7 @@ import { CallBrain } from './call-brain.svelte'
 import { CallChat } from './call-chat.svelte'
 import { CallTranscription } from './call-transcription.svelte'
 import CallView from './call-view.svelte'
-import { FakeRoom, fakeCall, fakeEnv, fakeToken } from './fake-room'
+import { FakeRoom, fakeCall, fakeEnv, fakeToken } from './fake-room-fixtures'
 
 /**
  * The chat in the call view (proposal bb05b451): the toggle in the controls

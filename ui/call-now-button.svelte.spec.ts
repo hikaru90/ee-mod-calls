@@ -3,7 +3,7 @@ import { render } from 'vitest-browser-svelte'
 import { page } from 'vitest/browser'
 import { CallRequestError, type ScheduleResult } from '../published/client'
 import CallNowButton from './call-now-button.svelte'
-import { fakeCall } from './fake-room'
+import { fakeCall } from './fake-room-fixtures'
 
 const result = (): ScheduleResult => ({
   call: fakeCall(),

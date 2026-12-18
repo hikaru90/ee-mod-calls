@@ -1,6 +1,7 @@
 import type { TranscriptChunk } from '../../../service'
 import { error } from '@sveltejs/kit'
-import { speechOf, type ModuleSpeech } from 'eigen-sdk/official'
+import { readerLocale, speechOf, type ModuleSpeech, type ReaderRequestEvent } from 'eigen-sdk/official'
+import { callsErrorMessages } from '../../../error-messages'
 import { callsContext } from '../../../context'
 import { MAX_CHUNK_BYTES } from '../../../transcript'
 
@@ -19,14 +20,17 @@ export const CHUNK_AGE_HEADER = 'x-chunk-age-ms'
  * part is a 400 here; the service checks the rest (size, duration range).
  * The bytes stay in memory for the one transcription and are never stored.
  */
-export async function readTranscriptChunk(request: Request): Promise<TranscriptChunk> {
+export async function readTranscriptChunk(event: ReaderRequestEvent): Promise<TranscriptChunk> {
+  const { request } = event
+  const refuse = async (key: Parameters<typeof callsErrorMessages.t>[0], params: Record<string, string>): Promise<never> =>
+    error(400, callsErrorMessages.t(key, await readerLocale(event), params))
   const raw = request.headers.get(CHUNK_DURATION_HEADER)?.trim() ?? ''
-  if (!/^\d{1,9}$/.test(raw)) error(400, `${CHUNK_DURATION_HEADER} must be the chunk's length in milliseconds`)
+  if (!/^\d{1,9}$/.test(raw)) return refuse('calls_err_chunk_duration_header', { header: CHUNK_DURATION_HEADER })
   const rawAge = request.headers.get(CHUNK_AGE_HEADER)?.trim()
-  if (rawAge !== undefined && !/^\d{1,9}$/.test(rawAge)) error(400, `${CHUNK_AGE_HEADER} must be whole milliseconds`)
+  if (rawAge !== undefined && !/^\d{1,9}$/.test(rawAge)) return refuse('calls_err_chunk_age_header', { header: CHUNK_AGE_HEADER })
   const speech = _chunkDeps.speech()
   const audio = await speech.readAudioUpload(request, MAX_CHUNK_BYTES)
   const format = speech.formatFromMime(audio.mimeType)
-  if (!format) error(400, `unsupported audio type: ${audio.mimeType || 'unknown'}`)
+  if (!format) return refuse('calls_err_audio_type', { type: audio.mimeType || '?' })
   return { bytes: audio.bytes, format, durationMs: Number(raw), ...(rawAge !== undefined ? { ageMs: Number(rawAge) } : {}) }
 }

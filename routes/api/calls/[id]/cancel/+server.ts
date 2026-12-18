@@ -7,5 +7,5 @@ export const _deps = {
 }
 
 /** calls.cancel: the organiser calls off a planned meeting nobody joined yet (colleagues notified, guests mailed). */
-export const POST: RequestHandler = ({ locals, params }) =>
-  callsRoute('Calling off a meeting', locals.user, _deps.service, async (userId, s) => await s.cancel(userId, params.id))
+export const POST: RequestHandler = ({ locals, params, request }) =>
+  callsRoute('Calling off a meeting', { request, locals }, _deps.service, async (userId, s) => await s.cancel(userId, params.id))

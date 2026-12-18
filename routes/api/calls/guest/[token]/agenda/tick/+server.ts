@@ -8,8 +8,8 @@ export const _deps = {
 }
 
 /** Public: a guest in the call ticks an agenda point done or unticks it (`{ pointId, done }`). */
-export const POST: RequestHandler = ({ params, request }) =>
-  guestRoute('A guest ticking an agenda point', _deps.service, async (s) => {
+export const POST: RequestHandler = ({ params, request, locals }) =>
+  guestRoute('A guest ticking an agenda point', { request, locals }, _deps.service, async (s) => {
     const { pointId, done } = await readJson(request)
     return { call: await s.guestAgendaTick(params.token, pointId, done) }
   })

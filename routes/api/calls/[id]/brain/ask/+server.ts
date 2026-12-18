@@ -11,7 +11,7 @@ export const _deps = {
 export const POST: RequestHandler = ({ locals, params, request }) =>
   callsRoute(
     'Asking the Company Brain in a call',
-    locals.user,
+    { request, locals },
     _deps.service,
     async (userId, s) => {
       const { question } = await readJson(request)

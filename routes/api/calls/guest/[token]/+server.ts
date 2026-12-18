@@ -10,7 +10,7 @@ export const _deps = {
  * Public (no session): a guest's own view of the call behind their link —
  * nobody's email. A revoked or unknown link: 403 / 404.
  */
-export const GET: RequestHandler = ({ params }) =>
-  guestRoute("Loading a guest's call from their link", _deps.service, async (s) => ({
+export const GET: RequestHandler = ({ params, locals, request }) =>
+  guestRoute("Loading a guest's call from their link", { request, locals }, _deps.service, async (s) => ({
     call: await s.guestCall(params.token),
   }))
