@@ -27,6 +27,7 @@ export const CALLS_TOOL_NAMES = [
   'calls.remove_guest',
   'calls.brain_set',
   'calls.transcription_set',
+  'calls.transcript_read',
   'calls.transcript_delete',
   'calls.brain_share_answer',
   'calls.brain_recap',
