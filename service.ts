@@ -738,8 +738,11 @@ export function createCallsService(d: CallsDeps) {
     if (!(await d.directory.role(userId))) return false
     const { contextKind, contextId } = rec.call
     if (contextKind === 'meeting') return rec.participants.some((p) => p.userId === userId)
-    // Wish 521aa770: a colleague added to a live DM/channel call is in it without being in the conversation.
-    if (isLive(rec.call.state) && rec.participants.some((p) => p.userId === userId)) return true
+    // Wish 521aa770: a colleague added to a live DM/channel call later (invited after it started, by
+    // someone in it) is in it without being in the conversation. The conversation's own people
+    // (invited at the start) keep needing the conversation: losing it loses the call.
+    const startedAt = rec.call.startedAt.getTime()
+    if (isLive(rec.call.state) && rec.participants.some((p) => p.userId === userId && p.invitedAt.getTime() > startedAt)) return true
     if (contextId === null) return false
     return d.contexts.isMember(userId, contextKind, contextId)
   }
