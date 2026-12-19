@@ -10,6 +10,7 @@
   import Mic from '@lucide/svelte/icons/mic'
   import MicOff from '@lucide/svelte/icons/mic-off'
   import PhoneOff from '@lucide/svelte/icons/phone-off'
+  import PictureInPicture2 from '@lucide/svelte/icons/picture-in-picture-2'
   import ScreenShare from '@lucide/svelte/icons/screen-share'
   import ScreenShareOff from '@lucide/svelte/icons/screen-share-off'
   import Settings2 from '@lucide/svelte/icons/settings-2'
@@ -19,7 +20,7 @@
   import VideoOff from '@lucide/svelte/icons/video-off'
   import Volume2 from '@lucide/svelte/icons/volume-2'
   import X from '@lucide/svelte/icons/x'
-  import { onDestroy, onMount } from 'svelte'
+  import { mount, onDestroy, onMount, unmount } from 'svelte'
   import type { AgendaClient, BrainClient, CallDto, CallPeopleClient, CallsClient } from '../published/client'
   import { shownProblemOf } from '../published/client'
   import type { ShownError } from 'eigen-sdk/official/ui'
@@ -34,7 +35,8 @@
   import CallTile from './call-tile.svelte'
   import DevicePicker from './device-picker.svelte'
   import { gridLayout, stageOf } from './layout'
-  import { miniCallVideo, registerMiniCall } from './mini-call'
+  import MiniCallWindow from './mini-call-window.svelte'
+  import { browserMiniCallEnv, MiniCall, miniCallVideo } from './mini-call.svelte'
   import MeetingGuests from './meeting-guests.svelte'
 
   /**
@@ -64,6 +66,10 @@
    * a badge counts lines from others while the panel is closed — and the panel
    * sits beside the stage (over it on a phone), one side panel at a time.
    * `chatDictation`: the chat line takes dictation (people of the company).
+   *
+   * The mini call (mini-call.svelte.ts): everyone in the call in a small
+   * window on top — from the controls' "Mini window" button, or by itself
+   * when I switch to another tab in the call. Leaving the call closes it.
    */
   let {
     active,
@@ -191,27 +197,34 @@
   let tick: ReturnType<typeof setInterval> | undefined
 
   let stageEl = $state<HTMLElement | null>(null)
-  let mini: ReturnType<typeof registerMiniCall> | undefined
-  let unsubscribeMini: (() => void) | undefined
+  /** The mini call: everyone in a small window on top (wish 12-16; everyone since 12-19). */
+  const mini = new MiniCall({
+    render: (target) => {
+      const view = mount(MiniCallWindow, { target, props: { active, onhangup: hangUp } })
+      return () => void unmount(view)
+    },
+    video: () => miniCallVideo(stageEl),
+    title: () => active.call?.title ?? call.title,
+    toggleMicrophone: () => void active.turn('microphone', !active.state.mic),
+    toggleCamera: () => void active.turn('camera', !active.state.camera),
+    hangUp: () => void hangUp(),
+  })
+  let unsubscribeMini = () => {}
 
   onMount(() => {
+    mini.connect(browserMiniCallEnv())
+    const syncMini = () =>
+      mini.sync(active.call?.id === call.id && active.inCall, active.state.mic, active.state.camera)
+    unsubscribeMini = active.subscribe(syncMini)
     active.open(call, me, startWith)
     opened = true
+    syncMini()
     tick = setInterval(() => (nowMs = Date.now()), 1000)
-    // Clicking away from the call tab shrinks the call into the browser's mini window (wish 12-16).
-    mini = registerMiniCall(navigator, document, {
-      video: () => (active.call?.id === call.id && active.inCall ? miniCallVideo(stageEl) : null),
-      toggleMicrophone: () => void active.turn('microphone', !active.state.mic),
-      toggleCamera: () => void active.turn('camera', !active.state.camera),
-      hangUp: () => void active.hangUp(),
-    })
-    const session = mini
-    unsubscribeMini = active.subscribe(() => session.sync(active.state.mic, active.state.camera))
   })
 
   onDestroy(() => {
-    unsubscribeMini?.()
-    mini?.dispose()
+    unsubscribeMini()
+    mini.disconnect()
     clearInterval(tick)
     if (active.call?.id === call.id) active.release()
   })
@@ -516,7 +529,7 @@
   {:else}
     <div class="relative flex min-h-0 flex-1">
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col p-2 sm:p-3">
-        {#if s.notices.length > 0 || active.audioBlocked || transcription?.problem}
+        {#if s.notices.length > 0 || active.audioBlocked || transcription?.problem || mini.problem}
           <div
             class="absolute inset-x-2 top-2 z-10 mx-auto flex max-w-2xl flex-col gap-2 sm:inset-x-3 sm:top-3"
           >
@@ -537,6 +550,21 @@
                 >
               </div>
             {/each}
+            {#if mini.problem}
+              <div
+                class="flex items-start gap-2 rounded-lg border border-amber-400/30 bg-neutral-900/95 p-3 text-sm"
+                role="alert"
+                data-testid="call-mini-problem"
+              >
+                <p class="min-w-0 flex-1">{mini.problem}</p>
+                <button
+                  type="button"
+                  class="text-neutral-400 hover:text-white"
+                  aria-label={m.calls_view_dismiss()}
+                  onclick={() => mini.dismissProblem()}><X class="size-4" /></button
+                >
+              </div>
+            {/if}
             {#if transcription?.problem}
               <div
                 class="flex items-start gap-2 rounded-lg border border-amber-400/30 bg-neutral-900/95 p-3 text-sm"
@@ -872,6 +900,23 @@
             data-testid="call-invite-toggle"
             onclick={() => ((inviteOpen = !inviteOpen), (devicesOpen = false), (addOpen = false))}
             ><UserPlus class="size-5" /></button
+          >
+        {/if}
+        {#if mini.supported}
+          <button
+            type="button"
+            class={[
+              'grid size-11 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-50 sm:size-12',
+              mini.open
+                ? 'bg-white text-neutral-900 hover:bg-white/90'
+                : 'bg-white/15 text-white hover:bg-white/25',
+            ]}
+            aria-label={mini.open ? m.calls_view_mini_close() : m.calls_view_mini_open()}
+            title={mini.open ? m.calls_view_mini_close() : m.calls_view_mini_title()}
+            aria-pressed={mini.open}
+            disabled={s.phase !== 'connected'}
+            data-testid="call-mini-toggle"
+            onclick={() => mini.toggle()}><PictureInPicture2 class="size-5" /></button
           >
         {/if}
         <button
