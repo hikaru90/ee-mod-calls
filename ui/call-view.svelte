@@ -38,6 +38,7 @@
   import MiniCallWindow from './mini-call-window.svelte'
   import { browserMiniCallEnv, MiniCall, miniCallVideo } from './mini-call.svelte'
   import MeetingGuests from './meeting-guests.svelte'
+  import TranscriptInfo from './transcript-info.svelte'
 
   /**
    * The call tab's view of the live call (plan/video-calls.md §3). The call
@@ -400,6 +401,11 @@
         aria-label={m.calls_view_clock_label({ clock })}
         data-testid="call-clock">{clock}</span
       >
+    {/if}
+    {#if transcription}
+      <div class="shrink-0 text-neutral-300 [&_button]:text-neutral-300 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
+        <TranscriptInfo />
+      </div>
     {/if}
   </header>
 

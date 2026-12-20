@@ -16,6 +16,7 @@
   import { Label } from 'eigen-sdk/official/ui'
   import { m } from './m'
   import CallView from './call-view.svelte'
+  import TranscriptInfo from './transcript-info.svelte'
 
   /**
    * The guest's side of a meeting (proposal 844bab56), on the public
@@ -25,8 +26,9 @@
    * either off) → join. In the call the guest has the same call view as
    * everyone, labelled "Guest" for the others.
    *
-   * Call transcripts: the preview says the call is transcribed and that the
-   * guest can turn theirs off in the call (on by default, like everyone's).
+   * Call transcripts: an info button at the top right (TranscriptInfo) says the
+   * call is transcribed, how to turn yours off in the call (on by default, like
+   * everyone's), who reads it and how long it is kept.
    * A guest has no call feed, so the call's view is refreshed every
    * REFRESH_MS while in the call (its clock, who is transcribed).
    *
@@ -198,6 +200,11 @@
       />
     </div>
   {:else}
+    {#if view && view.status === 'ok'}
+      <div class="fixed top-4 right-4 z-10">
+        <TranscriptInfo testid="guest-transcript-info" />
+      </div>
+    {/if}
     <PublicFrame
       title={headline}
       subtitle={view && view.status === 'ok'
@@ -329,12 +336,6 @@
               >
                 {mediaProblem}
               </p>{/if}
-            <p
-              class="text-center text-xs text-muted-foreground"
-              data-testid="guest-transcript-notice"
-            >
-              {m.calls_guest_transcript_notice()}
-            </p>
             <Button type="button" onclick={join} data-testid="guest-join">{m.calls_guest_join()}</Button>
             <button
               type="button"
