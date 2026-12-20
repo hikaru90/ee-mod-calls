@@ -335,7 +335,6 @@
             </div>
             {#if bookedAhead(c)}
               <Button
-                size="sm"
                 variant="outline"
                 onclick={() => (agendaOf = c)}
                 data-testid="calls-agenda"
@@ -344,7 +343,6 @@
             {/if}
             {#if hosting(c)}
               <Button
-                size="sm"
                 variant="outline"
                 onclick={() => (guestsOf = c)}
                 data-testid="calls-guests"
@@ -355,14 +353,12 @@
             {/if}
 {#if cancellable(c)}
               <Button
-                size="sm"
                 variant="ghost"
                 onclick={() => askCancel(c)}
                 data-testid="calls-cancel">{m.calls_list_cancel()}</Button
               >
             {/if}
             <Button
-              size="sm"
               class="bg-emerald-600 text-white hover:bg-emerald-700"
               onclick={() => joinCall(c)}
               data-testid="calls-join"
@@ -409,7 +405,6 @@
               </p>
             </div>
             <Button
-              size="sm"
               variant="outline"
               onclick={() => (agendaOf = c)}
               data-testid="calls-agenda"
@@ -417,7 +412,6 @@
             >
             {#if hosting(c)}
               <Button
-                size="sm"
                 variant="outline"
                 onclick={() => (guestsOf = c)}
                 data-testid="calls-guests">{m.calls_list_guests()}</Button
@@ -425,7 +419,6 @@
             {/if}
             {#if cancellable(c)}
               <Button
-                size="sm"
                 variant="ghost"
                 onclick={() => askCancel(c)}
                 data-testid="calls-cancel">{m.calls_list_cancel()}</Button

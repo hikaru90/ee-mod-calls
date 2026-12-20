@@ -107,7 +107,6 @@
           {#if !g.revoked}
             <Button
               type="button"
-              size="sm"
               variant="outline"
               disabled={busy}
               onclick={() => withdraw(g.id)}
@@ -155,7 +154,6 @@
           >
           <Button
             type="button"
-            size="sm"
             variant="outline"
             aria-label={m.calls_form_copy_link_for({ email: inv.email })}
             onclick={() => copy(inv.url)}
