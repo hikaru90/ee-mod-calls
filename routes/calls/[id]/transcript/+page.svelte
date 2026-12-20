@@ -154,7 +154,7 @@
       <div
         class={[
           'grid gap-4',
-          chatLines.length > 0 && 'lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start',
+          chatLines.length > 0 && '@3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:items-start',
         ]}
       >
         <ol
