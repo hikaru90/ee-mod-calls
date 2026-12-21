@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ActiveCall } from './active-call.svelte'
   import X from '@lucide/svelte/icons/x'
+  import { Button, Heading } from 'eigen-sdk/official/ui'
   import type { DeviceKind } from '../published/devices'
   import { shownProblemOf, type CallPeopleClient } from '../published/client'
   import { m } from './m'
@@ -63,12 +64,13 @@
   data-testid="call-devices"
 >
   <div class="mb-2 flex items-center justify-between">
-    <p class="text-xs font-semibold tracking-wide text-neutral-400 uppercase">{m.calls_view_devices()}</p>
-    <button
-      type="button"
-      class="grid size-7 place-items-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white"
+    <Heading level={3} as="p" class="text-neutral-400">{m.calls_view_devices()}</Heading>
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      class="text-neutral-400 hover:bg-white/10 hover:text-white"
       aria-label={m.calls_device_close()}
-      onclick={onclose}><X class="size-4" /></button
+      onclick={onclose}><X /></Button
     >
   </div>
   <div class="flex flex-col gap-3">
@@ -159,11 +161,12 @@
       data-testid="call-device-problem"
     >
       <p class="min-w-0 flex-1">{active.deviceProblem}</p>
-      <button
-        type="button"
-        class="text-neutral-400 hover:text-white"
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        class="text-neutral-400 hover:bg-white/10 hover:text-white"
         aria-label={m.calls_view_dismiss()}
-        onclick={() => active.dismissDeviceProblem()}><X class="size-3.5" /></button
+        onclick={() => active.dismissDeviceProblem()}><X /></Button
       >
     </div>
   {/if}

@@ -2,7 +2,7 @@
   import MicOff from '@lucide/svelte/icons/mic-off'
   import ScreenShare from '@lucide/svelte/icons/screen-share'
   import type { CallTile } from './call-state'
-  import { UserAvatar } from 'eigen-sdk/official/ui'
+  import { Badge, Button, UserAvatar } from 'eigen-sdk/official/ui'
   import { m } from './m'
 
   /**
@@ -70,32 +70,30 @@
       data-testid="call-video"
     ></video>
   {:else}
-    <div class="grid size-full place-items-center">
-      <UserAvatar name={tile.name} size={size === 'small' ? 'md' : 'xl'} round class="bg-neutral-700! text-white!" />
+    <div class="flex size-full items-center justify-center">
+      <UserAvatar name={tile.name} size={size === 'small' ? 'default' : 'xl'} round class="bg-neutral-700! text-white!" />
     </div>
   {/if}
   <div
     class={[
       'absolute flex items-center gap-1 rounded-md bg-black/60 font-medium',
-      size === 'small' ? 'bottom-1 left-1 max-w-[calc(100%-0.5rem)] px-1.5 py-0.5 text-xs' : 'bottom-2 left-2 max-w-[calc(100%-1rem)] px-2 py-1 text-xs',
+      size === 'small' ? 'bottom-1 left-1 max-w-[calc(100%-0.5rem)] px-1.5 py-0.5 type-small' : 'bottom-2 left-2 max-w-[calc(100%-1rem)] px-2 py-1 type-small',
     ]}
   >
-    {#if tile.kind === 'camera' && !tile.micOn}<MicOff class="size-3.5 shrink-0 text-red-400" aria-label={m.calls_tile_muted()} data-testid="call-muted" />{/if}
-    {#if tile.kind === 'screen'}<ScreenShare class="size-3.5 shrink-0" aria-hidden="true" />{/if}
+    {#if tile.kind === 'camera' && !tile.micOn}<MicOff class="size-3 shrink-0 text-red-400" aria-label={m.calls_tile_muted()} data-testid="call-muted" />{/if}
+    {#if tile.kind === 'screen'}<ScreenShare class="size-3 shrink-0" aria-hidden="true" />{/if}
     <span class="truncate" data-testid="call-tile-name">{tile.name}{tile.isLocal ? m.calls_tile_you_suffix() : ''}{tile.kind === 'screen' ? m.calls_tile_screen_suffix() : ''}</span>
-    {#if tile.guest}<span class="shrink-0 rounded bg-white/15 px-1 text-[0.8125rem] leading-4 font-semibold tracking-wide uppercase" data-testid="call-guest-badge">{m.calls_tile_guest()}</span>{/if}
+    {#if tile.guest}<Badge variant="secondary" class="shrink-0" data-testid="call-guest-badge">{m.calls_tile_guest()}</Badge>{/if}
   </div>
   {#if onmute && tile.kind === 'camera' && tile.micOn}
-    <button
-      type="button"
-      class={[
-        'absolute grid place-items-center rounded-md bg-black/60 text-white hover:bg-black/80',
-        size === 'small' ? 'top-1 right-1 size-6' : 'top-2 right-2 size-8',
-      ]}
+    <Button
+      variant="ghost"
+      size={size === 'small' ? 'icon-xs' : 'icon'}
+      class={['absolute bg-black/60 text-white hover:bg-black/80 hover:text-white', size === 'small' ? 'top-1 right-1' : 'top-2 right-2']}
       aria-label={m.calls_tile_mute({ name: tile.name })}
       title={m.calls_tile_mute({ name: tile.name })}
       data-testid="call-tile-mute"
-      onclick={onmute}><MicOff class={size === 'small' ? 'size-3.5' : 'size-4'} /></button
+      onclick={onmute}><MicOff /></Button
     >
   {/if}
 </div>

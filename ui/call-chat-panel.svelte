@@ -3,7 +3,7 @@
   import Send from '@lucide/svelte/icons/send'
   import X from '@lucide/svelte/icons/x'
   import { onDestroy, onMount, tick } from 'svelte'
-  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { Button, ErrorNotice, Heading } from 'eigen-sdk/official/ui'
   import { m } from './m'
   import { enterSends } from 'eigen-sdk/official/ui'
   import { chatParts } from './chat-links'
@@ -112,12 +112,13 @@
   data-testid="call-chat-panel"
 >
   <div class="flex items-center gap-2 border-b border-white/10 px-4 py-3">
-    <h2 class="min-w-0 flex-1 text-sm font-semibold">{m.calls_view_chat()}</h2>
-    <button
-      type="button"
-      class="text-neutral-400 hover:text-white"
+    <Heading level={3} as="h2" class="flex-1">{m.calls_view_chat()}</Heading>
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      class="text-neutral-400 hover:bg-white/10 hover:text-white"
       aria-label={m.calls_chat_close()}
-      onclick={onclose}><X class="size-4" /></button
+      onclick={onclose}><X /></Button
     >
   </div>
 
@@ -240,12 +241,13 @@
       </div>
     {/if}
     {#if !voiceActive}
-      <button
+      <Button
         type="submit"
-        class="grid size-10 shrink-0 place-items-center rounded-md bg-white text-neutral-900 hover:bg-white/90 disabled:opacity-50"
+        variant="secondary"
+        size="icon"
         aria-label={m.calls_chat_send()}
         disabled={chat.sending || draft.trim() === ''}
-        data-testid="call-chat-send"><Send class="size-4" /></button
+        data-testid="call-chat-send"><Send /></Button
       >
     {/if}
   </form>

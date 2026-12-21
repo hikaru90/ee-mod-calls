@@ -1,8 +1,7 @@
 <script lang="ts">
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle'
   import Video from '@lucide/svelte/icons/video'
   import X from '@lucide/svelte/icons/x'
-  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { Button, ErrorNotice, Spinner } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import { getCallPresence } from 'eigen-sdk/official/ui'
   import { openCallTab, reserveCallTab, type OpenWindow } from '../published/call-tab'
@@ -74,14 +73,9 @@
 </script>
 
 <div class="relative shrink-0">
-  <button
-    type="button"
-    class={[
-      'flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold disabled:opacity-60',
-      live
-        ? 'border-emerald-600/40 bg-emerald-600 text-white hover:bg-emerald-700'
-        : 'border-border text-foreground hover:bg-foreground/[0.04]',
-    ]}
+  <Button
+    variant="outline"
+    class={live ? 'bg-emerald-600 text-white hover:bg-emerald-700' : undefined}
     aria-label={live
       ? m.calls_guest_join()
       : kind === 'dm'
@@ -93,12 +87,9 @@
     data-live={live ? 'true' : 'false'}
     {onclick}
   >
-    {#if busy}<LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />{:else}<Video
-        class="size-3.5"
-        aria-hidden="true"
-      />{/if}
+    {#if busy}<Spinner aria-hidden="true" />{:else}<Video aria-hidden="true" />{/if}
     <span>{live ? m.calls_list_join() : m.calls_button_call()}</span>
-  </button>
+  </Button>
   {#if error}
     <div
       class="absolute top-full right-0 z-30 mt-1 flex w-64 items-start gap-2 rounded-lg border border-destructive/40 bg-popover p-2 text-xs shadow-lg"
@@ -112,11 +103,11 @@
           ? 'Joining the call in this conversation'
           : 'Starting a call from a conversation header'}
       />
-      <button
-        type="button"
-        class="text-muted-foreground hover:text-foreground"
+      <Button
+        variant="ghost"
+        size="icon-xs"
         aria-label={m.calls_page_dismiss()}
-        onclick={() => (error = null)}><X class="size-3.5" /></button
+        onclick={() => (error = null)}><X /></Button
       >
     </div>
   {/if}

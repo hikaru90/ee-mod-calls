@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { BrainClient } from '../published/client'
   import { shownProblemOf } from '../published/client'
-  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { Button, ErrorNotice } from 'eigen-sdk/official/ui'
   import { m } from './m'
   import { boldRuns } from './format'
   import RecapTodos from './recap-todos.svelte'
@@ -65,15 +65,10 @@
       {#if importHref}
         <div class="mt-3 flex flex-wrap items-center gap-3">
           <!-- eslint-disable svelte/no-navigation-without-resolve -- a query-only (?prefill=) or root draft link the page builds -->
-          <a
+          <Button
             href={importHref}
-            class={[
-              'inline-flex h-8 items-center rounded-md px-3 text-xs font-semibold',
-              tone === 'dark'
-                ? 'bg-white text-neutral-900 hover:bg-white/90'
-                : 'bg-foreground text-background hover:bg-foreground/90',
-            ]}
-            data-testid="call-brain-recap-import">{m.calls_recap_import()}</a
+            variant={tone === 'dark' ? 'secondary' : 'default'}
+            data-testid="call-brain-recap-import">{m.calls_recap_import()}</Button
           >
           <!-- eslint-enable svelte/no-navigation-without-resolve -->
           <span class={['text-xs', tone === 'dark' ? 'text-neutral-400' : 'text-muted-foreground']}
@@ -86,17 +81,12 @@
     <p class={['text-sm', tone === 'dark' ? 'text-neutral-400' : 'text-muted-foreground']}>
       {m.calls_recap_offer()}
     </p>
-    <button
-      type="button"
-      class={[
-        'h-9 w-fit rounded-md px-4 text-sm font-semibold disabled:opacity-50',
-        tone === 'dark'
-          ? 'bg-white text-neutral-900 hover:bg-white/90'
-          : 'bg-foreground text-background hover:bg-foreground/90',
-      ]}
+    <Button
+      variant={tone === 'dark' ? 'secondary' : 'default'}
+      class="w-fit"
       disabled={busy}
       data-testid="call-brain-recap-button"
-      onclick={generate}>{busy ? m.calls_recap_writing() : m.calls_recap_button()}</button
+      onclick={generate}>{busy ? m.calls_recap_writing() : m.calls_recap_button()}</Button
     >
   {/if}
   {#if problem}

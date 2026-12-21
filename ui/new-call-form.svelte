@@ -3,7 +3,7 @@
   import Copy from '@lucide/svelte/icons/copy'
   import { shownProblemOf, type ScheduleCall, type ScheduleResult } from '../published/client'
   import { ErrorNotice } from 'eigen-sdk/official/ui'
-  import { Button } from 'eigen-sdk/official/ui'
+  import { Button, Heading } from 'eigen-sdk/official/ui'
   import { Input } from 'eigen-sdk/official/ui'
   import { Label } from 'eigen-sdk/official/ui'
   import { EventFormSections } from 'eigen-sdk/official/ui'
@@ -134,13 +134,13 @@
 {#if done}
   <div class="flex flex-col gap-4" data-testid="new-call-done-view">
     <div>
-      <h2 class="text-base font-semibold">
+      <Heading level={3} as="h2">
         {done.call.externalUrl
           ? m.calls_form_invitations_ready()
           : when === 'now'
             ? m.calls_form_call_started()
             : m.calls_form_call_scheduled()}
-      </h2>
+      </Heading>
       <p class="mt-1 text-sm text-muted-foreground">
         {done.call.title}{#if done.call.scheduledStart}
           · {startFmt.format(new Date(done.call.scheduledStart))}{/if}

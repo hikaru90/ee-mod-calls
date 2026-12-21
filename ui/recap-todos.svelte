@@ -1,7 +1,7 @@
 <script lang="ts">
   import ListChecks from '@lucide/svelte/icons/list-checks'
   import Check from '@lucide/svelte/icons/check'
-  import { Checkbox, ErrorNotice } from 'eigen-sdk/official/ui'
+  import { Button, Checkbox, ErrorNotice } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import { shownProblemOf } from '../published/client'
   import type { RecapTodoDto } from '../recap-todos'
@@ -68,23 +68,21 @@
 
 <div class="flex w-full flex-col gap-2" data-testid="calls-recap-todos">
   {#if todos === null}
-    <button
-      type="button"
-      class={[
-        'inline-flex h-7 w-fit items-center gap-1 rounded-full px-2.5 text-xs font-medium disabled:opacity-50',
-        tone === 'dark' ? 'bg-white/10 text-neutral-50 hover:bg-white/15' : 'bg-foreground/[0.06] hover:bg-foreground/[0.1]',
-      ]}
+    <Button
+      variant="secondary"
+      size="xs"
+      class="w-fit"
       disabled={busy}
       data-testid="calls-recap-todos-open"
       onclick={open}
-      ><ListChecks class="size-3.5" aria-hidden="true" />{busy ? m.calls_todos_reading() : m.calls_todos_open()}</button
+      ><ListChecks aria-hidden="true" />{busy ? m.calls_todos_reading() : m.calls_todos_open()}</Button
     >
   {:else if todos.length === 0}
-    <p class={['text-xs', muted]} data-testid="calls-recap-todos-none">{m.calls_todos_none()}</p>
+    <p class={['type-small', muted]} data-testid="calls-recap-todos-none">{m.calls_todos_none()}</p>
   {:else}
     <ul class="flex flex-col gap-1.5" data-testid="calls-recap-todos-list">
       {#each todos as t (t.id)}
-        <li class="flex items-start gap-2 text-sm" data-testid="calls-recap-todo">
+        <li class="flex items-start gap-2 type-body" data-testid="calls-recap-todo">
           {#if t.taken === null}
             <Checkbox
               id={`recap-todo-${t.id}`}
@@ -98,7 +96,7 @@
             <Check class={['mt-0.5 size-4 shrink-0', muted]} aria-hidden="true" />
             <span class="flex flex-col">
               <span class={muted}>{t.text}</span>
-              <span class={['text-xs', muted]} data-testid="calls-recap-todo-taken"
+              <span class={['type-small', muted]} data-testid="calls-recap-todo-taken"
                 >{t.taken === 'me' ? m.calls_todos_taken_me() : m.calls_todos_taken_other()}</span
               >
             </span>
@@ -108,23 +106,19 @@
     </ul>
     <div class="flex flex-wrap items-center gap-3">
       {#if todos.some((t) => t.taken === null)}
-        <button
-          type="button"
-          class={[
-            'inline-flex h-8 items-center rounded-md px-3 text-xs font-semibold disabled:opacity-50',
-            tone === 'dark' ? 'bg-white text-neutral-900 hover:bg-white/90' : 'bg-foreground text-background hover:bg-foreground/90',
-          ]}
+        <Button
+          variant={tone === 'dark' ? 'secondary' : 'default'}
           disabled={busy || pickedIds.length === 0}
           data-testid="calls-recap-todos-take"
           onclick={take}>{busy
             ? m.calls_todos_making()
             : pickedIds.length === 0
               ? m.calls_todos_take_none()
-              : m.calls_todos_take({ count: pickedIds.length })}</button
+              : m.calls_todos_take({ count: pickedIds.length })}</Button
         >
       {/if}
       {#if made !== null}
-        <span class={['text-xs', muted]} data-testid="calls-recap-todos-made">{m.calls_todos_made({ count: made })}</span>
+        <span class={['type-small', muted]} data-testid="calls-recap-todos-made">{m.calls_todos_made({ count: made })}</span>
       {/if}
     </div>
   {/if}

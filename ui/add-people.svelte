@@ -4,7 +4,7 @@
   import { SvelteSet } from 'svelte/reactivity'
   import type { CallDto, CallPeopleClient } from '../published/client'
   import { shownProblemOf } from '../published/client'
-  import { ErrorNotice, UserAvatar } from 'eigen-sdk/official/ui'
+  import { Button, ErrorNotice, Heading, UserAvatar } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import { m } from './m'
 
@@ -61,16 +61,17 @@
   data-testid="call-add-people"
 >
   <div class="mb-2 flex items-center justify-between">
-    <p class="text-xs font-semibold tracking-wide text-neutral-400 uppercase">{m.calls_view_add_people()}</p>
-    <button
-      type="button"
-      class="grid size-7 place-items-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white"
+    <Heading level={3} as="p" class="text-neutral-400">{m.calls_view_add_people()}</Heading>
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      class="text-neutral-400 hover:bg-white/10 hover:text-white"
       aria-label={m.calls_view_close_add_people()}
-      onclick={onclose}><X class="size-4" /></button
+      onclick={onclose}><X /></Button
     >
   </div>
   {#if offered.length === 0}
-    <p class="text-xs text-neutral-400" data-testid="call-add-people-empty">{m.calls_view_add_people_empty()}</p>
+    <p class="type-small text-neutral-400" data-testid="call-add-people-empty">{m.calls_view_add_people_empty()}</p>
   {:else}
     {#if offered.length > 6}
       <div class="relative mb-2 w-full">
@@ -89,13 +90,14 @@
         <li class="flex items-center gap-2" data-testid="call-add-person" data-user={p.id}>
           <UserAvatar name={p.name} image={p.image} size="sm" round class="shrink-0" />
           <span class="min-w-0 flex-1 truncate">{p.name}</span>
-          <button
-            type="button"
-            class="shrink-0 rounded-md bg-white/15 px-2.5 py-1 text-xs font-medium text-white hover:bg-white/25 disabled:opacity-50"
+          <Button
+            variant="secondary"
+            size="xs"
+            class="shrink-0"
             disabled={busy.has(p.id) || rung.has(p.id)}
             onclick={() => ring(p.id)}
             data-testid="call-add-person-ring"
-            >{rung.has(p.id) ? m.calls_view_add_people_ringing() : m.calls_view_add_people_ring()}</button
+            >{rung.has(p.id) ? m.calls_view_add_people_ringing() : m.calls_view_add_people_ring()}</Button
           >
         </li>
       {/each}

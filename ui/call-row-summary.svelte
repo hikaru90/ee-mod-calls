@@ -2,7 +2,7 @@
   import Sparkles from '@lucide/svelte/icons/sparkles'
   import type { BrainClient } from '../published/client'
   import { shownProblemOf } from '../published/client'
-  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { Button, ErrorNotice } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import { m } from './m'
   import { boldRuns } from './format'
@@ -54,34 +54,36 @@
 
 <div class="flex w-full flex-col gap-2" data-testid="calls-summary">
   {#if recap}
-    <button
-      type="button"
-      class="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+    <Button
+      variant="ghost"
+      size="xs"
+      class="w-fit text-muted-foreground"
       aria-expanded={open}
       data-testid="calls-summary-toggle"
       onclick={() => (open = !open)}
-      ><Sparkles class="size-3.5" aria-hidden="true" />{open ? m.calls_row_hide_summary() : m.calls_row_summary()}</button
+      ><Sparkles aria-hidden="true" />{open ? m.calls_row_hide_summary() : m.calls_row_summary()}</Button
     >
     {#if open}
       <p
-        class="rounded-lg bg-foreground/[0.04] p-3 text-sm whitespace-pre-wrap"
+        class="rounded-lg bg-foreground/[0.04] p-3 type-body whitespace-pre-wrap"
         data-testid="calls-summary-text"
       >{#each boldRuns(recap) as run, i (i)}{#if run.bold}<strong>{run.text}</strong>{:else}{run.text}{/if}{/each}</p>
-      <p class="text-xs text-muted-foreground">
+      <p class="type-small text-muted-foreground">
         {kind === 'brain' ? m.calls_row_from_brain() : m.calls_row_from_transcript()}
       </p>
       <RecapTodos {callId} client={todosClient} />
     {/if}
   {:else}
-    <button
-      type="button"
-      class="inline-flex h-7 w-fit items-center gap-1 rounded-full bg-foreground/[0.06] px-2.5 text-xs font-medium hover:bg-foreground/[0.1] disabled:opacity-50"
+    <Button
+      variant="secondary"
+      size="xs"
+      class="w-fit"
       disabled={busy}
       data-testid="calls-summary-make"
       onclick={make}
-      ><Sparkles class="size-3.5" aria-hidden="true" />{busy
+      ><Sparkles aria-hidden="true" />{busy
         ? m.calls_row_writing()
-        : m.calls_row_make_summary()}</button
+        : m.calls_row_make_summary()}</Button
     >
   {/if}
   {#if problem}

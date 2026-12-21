@@ -4,7 +4,7 @@
   import Send from '@lucide/svelte/icons/send'
   import Share2 from '@lucide/svelte/icons/share-2'
   import X from '@lucide/svelte/icons/x'
-  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { Button, ErrorNotice, Heading } from 'eigen-sdk/official/ui'
   import { m } from './m'
   import { enterSends } from 'eigen-sdk/official/ui'
   import { dictateInto } from 'eigen-sdk/official/ui'
@@ -48,12 +48,13 @@
   data-testid="call-brain-panel"
 >
   <div class="flex items-center gap-2 border-b border-white/10 px-4 py-3">
-    <h2 class="min-w-0 flex-1 text-sm font-semibold">{m.calls_view_brain()}</h2>
-    <button
-      type="button"
-      class="text-neutral-400 hover:text-white"
+    <Heading level={3} as="h2" class="flex-1">{m.calls_view_brain()}</Heading>
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      class="text-neutral-400 hover:bg-white/10 hover:text-white"
       aria-label={m.calls_brain_close()}
-      onclick={onclose}><X class="size-4" /></button
+      onclick={onclose}><X /></Button
     >
   </div>
 
@@ -112,11 +113,9 @@
 
     {#if brain.answers.length > 0}
       <section aria-label={m.calls_brain_your_answers()} class="flex flex-col gap-2">
-        <h3
-          class="flex items-center gap-1.5 text-xs font-medium tracking-wide text-neutral-400 uppercase"
-        >
+        <Heading level={3} class="gap-1.5 text-neutral-400">
           <Lock class="size-3" aria-hidden="true" /> {m.calls_brain_only_you()}
-        </h3>
+        </Heading>
         <ul class="flex flex-col gap-2">
           {#each brain.answers as a (a.id)}
             <li
@@ -124,18 +123,19 @@
               data-testid="call-brain-answer"
               data-shared={a.shared ? 'true' : 'false'}
             >
-              <p class="text-xs text-neutral-400">{a.question}</p>
-              <p class="mt-1 text-sm whitespace-pre-wrap">{a.answer}</p>
+              <p class="type-small text-neutral-400">{a.question}</p>
+              <p class="mt-1 type-body whitespace-pre-wrap">{a.answer}</p>
               {#if a.shared}
-                <p class="mt-2 text-xs text-neutral-400">{m.calls_brain_shared_with_call()}</p>
+                <p class="mt-2 type-small text-neutral-400">{m.calls_brain_shared_with_call()}</p>
               {:else}
-                <button
-                  type="button"
-                  class="mt-2 inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1 text-xs font-medium hover:bg-white/10"
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  class="mt-2"
                   data-testid="call-brain-share"
                   title={m.calls_brain_share_title()}
                   onclick={() => brain.share(a.id)}
-                  ><Share2 class="size-3.5" aria-hidden="true" /> {m.calls_brain_share()}</button
+                  ><Share2 aria-hidden="true" /> {m.calls_brain_share()}</Button
                 >
               {/if}
             </li>
@@ -146,17 +146,17 @@
 
     {#if brain.shared.length > 0}
       <section aria-label={m.calls_brain_shared_in_call()} class="flex flex-col gap-2">
-        <h3 class="text-xs font-medium tracking-wide text-neutral-400 uppercase">
+        <Heading level={3} class="text-neutral-400">
           {m.calls_brain_shared_in_call()}
-        </h3>
+        </Heading>
         <ul class="flex flex-col gap-2">
           {#each brain.shared as s (s.id)}
             <li class="rounded-lg border border-white/10 p-3" data-testid="call-brain-shared">
-              <p class="text-xs text-neutral-400" data-testid="call-brain-shared-label">
+              <p class="type-small text-neutral-400" data-testid="call-brain-shared-label">
                 {m.calls_brain_shared_label({ name: s.askedByName })}
               </p>
-              <p class="mt-1 text-xs text-neutral-300">{s.question}</p>
-              <p class="mt-1 text-sm whitespace-pre-wrap">{s.answer}</p>
+              <p class="mt-1 type-small text-neutral-300">{s.question}</p>
+              <p class="mt-1 type-body whitespace-pre-wrap">{s.answer}</p>
             </li>
           {/each}
         </ul>
@@ -198,12 +198,13 @@
       />
     </div>
     {#if !voiceActive}
-      <button
+      <Button
         type="submit"
-        class="grid size-10 shrink-0 place-items-center rounded-md bg-white text-neutral-900 hover:bg-white/90 disabled:opacity-50"
+        variant="secondary"
+        size="icon"
         aria-label={m.calls_brain_ask()}
         disabled={!brain.listening || brain.asking || question.trim() === ''}
-        data-testid="call-brain-send"><Send class="size-4" /></button
+        data-testid="call-brain-send"><Send /></Button
       >
     {/if}
   </form>

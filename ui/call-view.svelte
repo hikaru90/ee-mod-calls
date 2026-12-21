@@ -26,7 +26,7 @@
   import type { ShownError } from 'eigen-sdk/official/ui'
   import AddPeople from './add-people.svelte'
   import { callClock } from './format'
-  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { Badge, Button, ErrorNotice, Heading } from 'eigen-sdk/official/ui'
   import { m } from './m'
   import BrainRecap from './brain-recap.svelte'
   import CallAgendaOverlay from './call-agenda-overlay.svelte'
@@ -310,14 +310,10 @@
   on: boolean,
   onclick: () => void,
 )}
-  <button
-    type="button"
-    class={[
-      'grid size-11 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-50 sm:size-12',
-      pressed
-        ? 'bg-white text-neutral-900 hover:bg-white/90'
-        : 'bg-white/15 text-white hover:bg-white/25',
-    ]}
+  <Button
+    variant={pressed ? 'secondary' : 'ghost'}
+    size="icon"
+    class={['rounded-full', !pressed && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
     aria-label={label}
     title={label}
     aria-pressed={pressed}
@@ -326,12 +322,10 @@
     data-on={on ? 'true' : 'false'}
     {onclick}
   >
-    {#if testid === 'call-mic'}{#if on}<Mic class="size-5" />{:else}<MicOff class="size-5" />{/if}
-    {:else if testid === 'call-camera'}{#if on}<Video class="size-5" />{:else}<VideoOff
-          class="size-5"
-        />{/if}
-    {:else if on}<ScreenShareOff class="size-5" />{:else}<ScreenShare class="size-5" />{/if}
-  </button>
+    {#if testid === 'call-mic'}{#if on}<Mic />{:else}<MicOff />{/if}
+    {:else if testid === 'call-camera'}{#if on}<Video />{:else}<VideoOff />{/if}
+    {:else if on}<ScreenShareOff />{:else}<ScreenShare />{/if}
+  </Button>
 {/snippet}
 
 <div
@@ -342,62 +336,69 @@
 >
   <header class="flex h-14 shrink-0 items-center gap-3 border-b border-white/10 px-4 sm:px-5">
     <div class="min-w-0 flex-1">
-      <h1 class="truncate text-base font-semibold" data-testid="call-title">{call.title}</h1>
-      <p class="truncate text-xs text-neutral-400" data-testid="call-status">{status}</p>
+      <Heading level={1} data-testid="call-title"><span class="truncate">{call.title}</span></Heading>
+      <p class="truncate type-small text-neutral-400" data-testid="call-status">{status}</p>
     </div>
     {#if transcribed.length > 0}
-      <span
-        class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium"
+      <Badge
+        variant="secondary"
+        dot="bad"
+        class="shrink-0"
         role="status"
         title={m.calls_view_transcribed_title({ names: transcribed.join(', ') })}
         data-testid="call-transcript-indicator"
-        ><span class="size-1.5 rounded-full bg-red-500" aria-hidden="true"></span>{m.calls_view_transcript_on()}</span
+        >{m.calls_view_transcript_on()}</Badge
       >
     {/if}
     {#if transcription && mine && active.inCall && !transcription.unavailable}
       {#if transcription.callOff}
-        <span
-          class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium"
+        <Badge
+          variant="secondary"
+          class="shrink-0"
           role="status"
           data-testid="call-transcript-off"
           >{m.calls_view_transcript_off_by({
             name:
               transcription.callOff.by === me ? m.calls_view_you() : transcription.callOff.byName,
-          })}</span
+          })}</Badge
         >
-        <button
-          type="button"
-          class="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium hover:bg-white/25 disabled:opacity-50"
+        <Button
+          variant="secondary"
+          size="xs"
+          class="shrink-0"
           title={m.calls_view_turn_on_title()}
           disabled={s.phase !== 'connected'}
           data-testid="call-transcript-call-toggle"
-          onclick={() => transcription?.toggleCall()}>{m.calls_view_turn_on()}</button
+          onclick={() => transcription?.toggleCall()}>{m.calls_view_turn_on()}</Button
         >
       {:else}
-        <button
-          type="button"
-          class="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium hover:bg-white/20 disabled:opacity-50"
+        <Button
+          variant="ghost"
+          size="xs"
+          class="shrink-0 bg-white/10 hover:bg-white/20 hover:text-white"
           title={m.calls_view_stop_all_title()}
           disabled={s.phase !== 'connected'}
           data-testid="call-transcript-call-toggle"
-          onclick={() => transcription?.toggleCall()}>{m.calls_view_transcript_off_all()}</button
+          onclick={() => transcription?.toggleCall()}>{m.calls_view_transcript_off_all()}</Button
         >
       {/if}
     {/if}
     {#if brainListening}
-      <span
-        class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium"
+      <Badge
+        variant="secondary"
+        dot="wait"
+        class="shrink-0"
         role="status"
         title={brainBy
           ? m.calls_view_brain_by_title({ name: brainBy })
           : m.calls_view_brain_title()}
         data-testid="call-brain-indicator"
-        ><span class="size-1.5 rounded-full bg-amber-300" aria-hidden="true"></span>{m.calls_view_brain_listening()}</span
+        >{m.calls_view_brain_listening()}</Badge
       >
     {/if}
     {#if clock}
       <span
-        class="shrink-0 font-mono text-sm tabular-nums text-neutral-300"
+        class="shrink-0 type-mono tabular-nums text-neutral-300"
         aria-label={m.calls_view_clock_label({ clock })}
         data-testid="call-clock">{clock}</span
       >
@@ -411,41 +412,39 @@
 
   {#if !opened}
     <div
-      class="grid flex-1 place-items-center text-sm text-neutral-400"
+      class="flex flex-1 items-center justify-center type-body text-neutral-400"
       data-testid="call-connecting"
     >
       {m.calls_view_connecting()}
     </div>
   {:else if !mine}
-    <div class="grid flex-1 place-items-center p-6 text-center" data-testid="call-busy">
+    <div class="flex flex-1 items-center justify-center p-6 text-center" data-testid="call-busy">
       <div class="max-w-sm">
         {#if busy && active.call}
-          <p class="text-base font-semibold" role="alert">
+          <p class="type-label" role="alert">
             {m.calls_view_busy({ title: active.call.title })}
           </p>
-          <p class="mt-2 text-sm text-neutral-400">{m.calls_view_busy_hint()}</p>
+          <p class="mt-2 type-body text-neutral-400">{m.calls_view_busy_hint()}</p>
           <div class="mt-5 flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              class="h-9 rounded-md bg-white px-4 text-sm font-semibold text-neutral-900 hover:bg-white/90"
+            <Button
+              variant="secondary"
               data-testid="call-busy-back"
-              onclick={() => active.call && onopen(active.call.id)}>{m.calls_view_back_to_call()}</button
+              onclick={() => active.call && onopen(active.call.id)}>{m.calls_view_back_to_call()}</Button
             >
-            <button
-              type="button"
-              class="h-9 rounded-md border border-white/20 px-4 text-sm font-semibold hover:bg-white/10"
+            <Button
+            variant="ghost"
+            class="border border-white/20 hover:bg-white/10 hover:text-white"
               data-testid="call-back"
-              onclick={onleave}>{leaveLabel}</button
+              onclick={onleave}>{leaveLabel}</Button
             >
           </div>
         {:else}
-          <p class="text-base font-semibold">{m.calls_view_other_over()}</p>
+          <p class="type-label">{m.calls_view_other_over()}</p>
           <div class="mt-5 flex justify-center gap-2">
-            <button
-              type="button"
-              class="h-9 rounded-md bg-white px-4 text-sm font-semibold text-neutral-900 hover:bg-white/90"
+            <Button
+              variant="secondary"
               data-testid="call-join"
-              onclick={() => active.open(call, me, startWith)}>{m.calls_view_join()}</button
+              onclick={() => active.open(call, me, startWith)}>{m.calls_view_join()}</Button
             >
           </div>
         {/if}
@@ -453,48 +452,47 @@
     </div>
   {:else if s.phase === 'error' && s.problem}
     <div
-      class="grid flex-1 place-items-center p-6 text-center"
+      class="flex flex-1 items-center justify-center p-6 text-center"
       data-testid="call-problem"
       data-kind={s.problem.kind}
     >
       <div class="max-w-sm">
         <ErrorNotice
-          class="items-center text-base font-semibold"
+          class="items-center type-label"
           error={s.problem.message}
           agent={s.problem.agent}
           attempted="Joining a video call"
         />
         {#if s.problem.kind === 'not_configured'}
-          <p class="mt-2 text-sm text-neutral-400">
+          <p class="mt-2 type-body text-neutral-400">
             {m.calls_view_not_configured()}
           </p>
         {/if}
         <div class="mt-5 flex justify-center gap-2">
           {#if s.problem.kind === 'failed'}
-            <button
-              type="button"
-              class="h-9 rounded-md bg-white px-4 text-sm font-semibold text-neutral-900 hover:bg-white/90"
+            <Button
+              variant="secondary"
               data-testid="call-retry"
-              onclick={() => active.rejoin()}>{m.calls_view_try_again()}</button
+              onclick={() => active.rejoin()}>{m.calls_view_try_again()}</Button
             >
           {/if}
-          <button
-            type="button"
-            class="h-9 rounded-md border border-white/20 px-4 text-sm font-semibold hover:bg-white/10"
+          <Button
+            variant="ghost"
+            class="border border-white/20 hover:bg-white/10 hover:text-white"
             data-testid="call-back"
-            onclick={onleave}>{leaveLabel}</button
+            onclick={onleave}>{leaveLabel}</Button
           >
         </div>
       </div>
     </div>
   {:else if s.phase === 'ended'}
     <div
-      class="grid flex-1 place-items-center p-6 text-center"
+      class="flex flex-1 items-center justify-center p-6 text-center"
       data-testid="call-ended"
       data-reason={s.ended}
     >
       <div class="max-w-sm">
-        <p class="text-base font-semibold">{endedText}</p>
+        <p class="type-label">{endedText}</p>
         {#if recapOffered && brainRecap && active.call}
           <div class="mt-5">
             <BrainRecap
@@ -508,26 +506,26 @@
         <div class="mt-5 flex flex-wrap justify-center gap-2">
           {#if transcriptHref && (s.ended === 'hung_up' || s.ended === 'call_over')}
             <!-- eslint-disable svelte/no-navigation-without-resolve -- the page passes it through resolve() -->
-            <a
+            <Button
               href={transcriptHref}
-              class="inline-flex h-9 items-center rounded-md border border-white/20 px-4 text-sm font-semibold hover:bg-white/10"
-              data-testid="call-transcript-link">{m.calls_view_transcript()}</a
+              variant="ghost"
+              class="border border-white/20 hover:bg-white/10 hover:text-white"
+              data-testid="call-transcript-link">{m.calls_view_transcript()}</Button
             >
             <!-- eslint-enable svelte/no-navigation-without-resolve -->
           {/if}
           {#if s.ended === 'connection_lost' || s.ended === 'joined_elsewhere'}
-            <button
-              type="button"
-              class="h-9 rounded-md bg-white px-4 text-sm font-semibold text-neutral-900 hover:bg-white/90"
+            <Button
+              variant="secondary"
               data-testid="call-rejoin"
-              onclick={() => active.rejoin()}>{m.calls_view_rejoin()}</button
+              onclick={() => active.rejoin()}>{m.calls_view_rejoin()}</Button
             >
           {/if}
-          <button
-            type="button"
-            class="h-9 rounded-md border border-white/20 px-4 text-sm font-semibold hover:bg-white/10"
+          <Button
+            variant="ghost"
+            class="border border-white/20 hover:bg-white/10 hover:text-white"
             data-testid="call-back"
-            onclick={onleave}>{leaveLabel}</button
+            onclick={onleave}>{leaveLabel}</Button
           >
         </div>
       </div>
@@ -548,11 +546,12 @@
                 data-failure={n.failure}
               >
                 <p class="min-w-0 flex-1">{n.message}</p>
-                <button
-                  type="button"
-                  class="text-neutral-400 hover:text-white"
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  class="text-neutral-400 hover:bg-white/10 hover:text-white"
                   aria-label={m.calls_view_dismiss()}
-                  onclick={() => active.dismissNotice(n.device)}><X class="size-4" /></button
+                  onclick={() => active.dismissNotice(n.device)}><X /></Button
                 >
               </div>
             {/each}
@@ -563,11 +562,12 @@
                 data-testid="call-mini-problem"
               >
                 <p class="min-w-0 flex-1">{mini.problem}</p>
-                <button
-                  type="button"
-                  class="text-neutral-400 hover:text-white"
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  class="text-neutral-400 hover:bg-white/10 hover:text-white"
                   aria-label={m.calls_view_dismiss()}
-                  onclick={() => mini.dismissProblem()}><X class="size-4" /></button
+                  onclick={() => mini.dismissProblem()}><X /></Button
                 >
               </div>
             {/if}
@@ -583,30 +583,31 @@
                   attempted="Transcribing my microphone in a call"
                 />
                 {#if transcription.unsent > 0}
-                  <button
-                    type="button"
-                    class="shrink-0 rounded-md bg-white/15 px-2 py-1 text-xs font-medium hover:bg-white/25"
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    class="shrink-0"
                     data-testid="call-transcript-retry"
-                    onclick={() => transcription?.retry()}>{m.calls_view_retry()}</button
+                    onclick={() => transcription?.retry()}>{m.calls_view_retry()}</Button
                   >
                 {/if}
                 {#if !transcription.unavailable}
-                  <button
-                    type="button"
-                    class="text-neutral-400 hover:text-white"
+                  <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  class="text-neutral-400 hover:bg-white/10 hover:text-white"
                     aria-label={m.calls_view_dismiss()}
-                    onclick={() => transcription?.dismissProblem()}><X class="size-4" /></button
+                    onclick={() => transcription?.dismissProblem()}><X /></Button
                   >
                 {/if}
               </div>
             {/if}
             {#if active.audioBlocked}
-              <button
-                type="button"
-                class="flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-neutral-900 hover:bg-white/90"
+              <Button
+                variant="secondary"
                 data-testid="call-start-audio"
                 onclick={() => active.startAudio()}
-                ><Volume2 class="size-4" aria-hidden="true" /> {m.calls_view_start_audio()}</button
+                ><Volume2 aria-hidden="true" /> {m.calls_view_start_audio()}</Button
               >
             {/if}
           </div>
@@ -621,7 +622,7 @@
         >
           {#if s.phase === 'connecting'}
             <div
-              class="grid h-full place-items-center text-sm text-neutral-400"
+              class="flex h-full items-center justify-center type-body text-neutral-400"
               data-testid="call-connecting"
             >
               {m.calls_view_connecting()}
@@ -718,14 +719,15 @@
             class="w-full rounded-xl border border-white/10 bg-neutral-900 p-3 text-sm text-neutral-50 shadow-xl"
           >
             <div class="mb-2 flex items-center justify-between">
-              <p class="text-xs font-semibold tracking-wide text-neutral-400 uppercase">
+              <Heading level={3} as="p" class="text-neutral-400">
                 {m.calls_view_invite()}
-              </p>
-              <button
-                type="button"
-                class="grid size-7 place-items-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white"
+              </Heading>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                class="text-neutral-400 hover:bg-white/10 hover:text-white"
                 aria-label={m.calls_view_close_invite()}
-                onclick={() => (inviteOpen = false)}><X class="size-4" /></button
+                onclick={() => (inviteOpen = false)}><X /></Button
               >
             </div>
             <MeetingGuests
@@ -760,11 +762,12 @@
           data-testid="call-mute-error"
         >
           <ErrorNotice class="min-w-0 flex-1" error={muteError.error} agent={muteError.agent} attempted="Muting someone in a call" />
-          <button
-            type="button"
-            class="text-neutral-400 hover:text-white"
+          <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  class="text-neutral-400 hover:bg-white/10 hover:text-white"
             aria-label={m.calls_view_dismiss()}
-            onclick={() => (muteError = null)}><X class="size-4" /></button
+            onclick={() => (muteError = null)}><X /></Button
           >
         </div>
       {/if}
@@ -774,13 +777,14 @@
       >
         <span class="relative inline-flex">
           {#if active.mutedButSpeaking && !s.mic}
-            <button
-              type="button"
-              class="absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-900 shadow-lg hover:bg-white/90"
+            <Button
+              variant="secondary"
+              size="xs"
+              class="absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 shadow-lg"
               role="status"
               data-testid="call-muted-hint"
               onclick={() => active.unmuteFromHint()}
-              ><MicOff class="mr-1 inline size-3.5" aria-hidden="true" />{m.calls_view_muted_hint()}</button
+              ><MicOff aria-hidden="true" />{m.calls_view_muted_hint()}</Button
             >
           {/if}
           {@render control(
@@ -808,14 +812,10 @@
           )}
         {/if}
         {#if transcription && !transcription.unavailable}
-          <button
-            type="button"
-            class={[
-              'grid size-11 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-50 sm:size-12',
-              transcription.on
-                ? 'bg-white/15 text-white hover:bg-white/25'
-                : 'bg-white text-neutral-900 hover:bg-white/90',
-            ]}
+          <Button
+            variant={!(transcription.on) ? 'secondary' : 'ghost'}
+            size="icon"
+            class={['rounded-full', !(!(transcription.on)) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
             aria-label={transcription.on
               ? m.calls_view_transcribe_stop()
               : m.calls_view_transcribe_start()}
@@ -826,20 +826,15 @@
             disabled={s.phase !== 'connected'}
             data-testid="call-transcribe"
             onclick={() => transcription?.toggle()}
-            >{#if transcription.on}<Captions class="size-5" />{:else}<CaptionsOff
-                class="size-5"
-              />{/if}</button
+            >{#if transcription.on}<Captions />{:else}<CaptionsOff
+              />{/if}</Button
           >
         {/if}
         {#if brain}
-          <button
-            type="button"
-            class={[
-              'relative grid size-11 shrink-0 place-items-center rounded-full transition-colors sm:size-12',
-              brainOpen
-                ? 'bg-white text-neutral-900 hover:bg-white/90'
-                : 'bg-white/15 text-white hover:bg-white/25',
-            ]}
+          <Button
+            variant={brainOpen ? 'secondary' : 'ghost'}
+            size="icon"
+            class={['relative rounded-full', !(brainOpen) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
             aria-label={m.calls_view_brain()}
             title={brain.listening
               ? m.calls_view_brain_on_title()
@@ -847,106 +842,87 @@
             aria-expanded={brainOpen}
             data-testid="call-brain-button"
             onclick={toggleBrainPanel}
-            ><Brain class="size-5" />{#if brain.listening}<span
+            ><Brain />{#if brain.listening}<span
                 class="absolute top-2 right-2 size-2 rounded-full bg-amber-300"
                 aria-hidden="true"
-              ></span>{/if}</button
+              ></span>{/if}</Button
           >
         {/if}
         {#if chat}
-          <button
-            type="button"
-            class={[
-              'relative grid size-11 shrink-0 place-items-center rounded-full transition-colors sm:size-12',
-              chat.open
-                ? 'bg-white text-neutral-900 hover:bg-white/90'
-                : 'bg-white/15 text-white hover:bg-white/25',
-            ]}
+          <Button
+            variant={chat.open ? 'secondary' : 'ghost'}
+            size="icon"
+            class={['relative rounded-full', !(chat.open) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
             aria-label={unread > 0 ? m.calls_view_chat_unread({ count: unread }) : m.calls_view_chat()}
             title={unread > 0 ? m.calls_view_chat_new_title({ count: unread }) : m.calls_view_chat_title()}
             aria-expanded={chat.open}
             data-testid="call-chat-button"
             onclick={toggleChat}
-            ><MessageSquare class="size-5" />{#if unread > 0}<span
-                class="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-xs leading-none font-semibold text-white tabular-nums"
+            ><MessageSquare />{#if unread > 0}<Badge
+                variant="destructive"
+                class="absolute -top-1 -right-1 bg-red-600 text-white tabular-nums"
                 aria-hidden="true"
-                data-testid="call-chat-unread">{unread > 99 ? '99+' : unread}</span
-              >{/if}</button
+                data-testid="call-chat-unread">{unread > 99 ? '99+' : unread}</Badge
+              >{/if}</Button
           >
         {/if}
         {#if people && !(active.call ?? call).externalUrl}
-          <button
-            type="button"
-            class={[
-              'grid size-11 shrink-0 place-items-center rounded-full transition-colors sm:size-12',
-              addOpen
-                ? 'bg-white text-neutral-900 hover:bg-white/90'
-                : 'bg-white/15 text-white hover:bg-white/25',
-            ]}
+          <Button
+            variant={addOpen ? 'secondary' : 'ghost'}
+            size="icon"
+            class={['rounded-full', !(addOpen) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
             aria-label={m.calls_view_add_people()}
             title={m.calls_view_add_people_title()}
             aria-expanded={addOpen}
             data-testid="call-add-people-toggle"
             onclick={() => ((addOpen = !addOpen), (devicesOpen = false), (inviteOpen = false))}
-            ><Users class="size-5" /></button
+            ><Users /></Button
           >
         {/if}
         {#if invite}
-          <button
-            type="button"
-            class={[
-              'grid size-11 shrink-0 place-items-center rounded-full transition-colors sm:size-12',
-              inviteOpen
-                ? 'bg-white text-neutral-900 hover:bg-white/90'
-                : 'bg-white/15 text-white hover:bg-white/25',
-            ]}
+          <Button
+            variant={inviteOpen ? 'secondary' : 'ghost'}
+            size="icon"
+            class={['rounded-full', !(inviteOpen) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
             aria-label={m.calls_view_invite()}
             title={m.calls_view_invite_title()}
             aria-expanded={inviteOpen}
             data-testid="call-invite-toggle"
             onclick={() => ((inviteOpen = !inviteOpen), (devicesOpen = false), (addOpen = false))}
-            ><UserPlus class="size-5" /></button
+            ><UserPlus /></Button
           >
         {/if}
         {#if mini.supported}
-          <button
-            type="button"
-            class={[
-              'grid size-11 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-50 sm:size-12',
-              mini.open
-                ? 'bg-white text-neutral-900 hover:bg-white/90'
-                : 'bg-white/15 text-white hover:bg-white/25',
-            ]}
+          <Button
+            variant={mini.open ? 'secondary' : 'ghost'}
+            size="icon"
+            class={['rounded-full', !(mini.open) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
             aria-label={mini.open ? m.calls_view_mini_close() : m.calls_view_mini_open()}
             title={mini.open ? m.calls_view_mini_close() : m.calls_view_mini_title()}
             aria-pressed={mini.open}
             disabled={s.phase !== 'connected'}
             data-testid="call-mini-toggle"
-            onclick={() => mini.toggle()}><PictureInPicture2 class="size-5" /></button
+            onclick={() => mini.toggle()}><PictureInPicture2 /></Button
           >
         {/if}
-        <button
-          type="button"
-          class={[
-            'grid size-11 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-50 sm:size-12',
-            devicesOpen
-              ? 'bg-white text-neutral-900 hover:bg-white/90'
-              : 'bg-white/15 text-white hover:bg-white/25',
-          ]}
+        <Button
+            variant={devicesOpen ? 'secondary' : 'ghost'}
+            size="icon"
+            class={['rounded-full', !(devicesOpen) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
           aria-label={m.calls_view_devices()}
           title={m.calls_view_devices_title()}
           aria-expanded={devicesOpen}
           disabled={s.phase !== 'connected'}
           data-testid="call-devices-toggle"
-          onclick={toggleDevices}><Settings2 class="size-5" /></button
+          onclick={toggleDevices}><Settings2 /></Button
         >
-        <button
-          type="button"
-          class="grid h-11 w-14 shrink-0 place-items-center rounded-full bg-red-600 text-white hover:bg-red-700 sm:h-12 sm:w-16"
+        <Button
+          variant="destructive"
+          class="w-14 rounded-full bg-red-600 text-white hover:bg-red-700 hover:text-white"
           aria-label={m.calls_view_hang_up()}
           title={m.calls_view_hang_up()}
           data-testid="call-hangup"
-          onclick={hangUp}><PhoneOff class="size-5" /></button
+          onclick={hangUp}><PhoneOff /></Button
         >
       </footer>
     </div>

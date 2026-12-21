@@ -31,7 +31,7 @@
   import { ErrorNotice } from 'eigen-sdk/official/ui'
   import { PageFrame } from 'eigen-sdk/official/ui'
   import { PageHeader } from 'eigen-sdk/official/ui'
-  import { Button } from 'eigen-sdk/official/ui'
+  import { Badge, Button, Heading } from 'eigen-sdk/official/ui'
   import { Dialog } from 'eigen-sdk/official/ui'
   import { UserAvatar } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
@@ -253,9 +253,9 @@
 
 {#snippet contextIcon(c: CallDto)}
   {#if c.contextKind === 'channel'}<Hash
-      class="size-3.5"
+      class="size-3"
       aria-hidden="true"
-    />{:else if c.contextKind === 'meeting'}<Users class="size-3.5" aria-hidden="true" />{/if}
+    />{:else if c.contextKind === 'meeting'}<Users class="size-3" aria-hidden="true" />{/if}
 {/snippet}
 
 <PageFrame testid="calls">
@@ -297,7 +297,7 @@
 
   {#if live.length > 0}
     <section class="mt-8 max-w-2xl" aria-labelledby="calls-live">
-      <h2 id="calls-live" class="text-sm font-semibold text-muted-foreground">{m.calls_list_live_now()}</h2>
+      <Heading level={2} id="calls-live" class="text-muted-foreground">{m.calls_list_live_now()}</Heading>
       {#if joinError}<ErrorNotice
           class="mt-2"
           testid="calls-join-error"
@@ -313,7 +313,7 @@
             data-id={c.id}
           >
             <span
-              class="relative grid size-9 shrink-0 place-items-center rounded-full bg-emerald-600 text-white"
+              class="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"
             >
               <Video class="size-4" aria-hidden="true" />
             </span>
@@ -338,7 +338,7 @@
                 variant="outline"
                 onclick={() => (agendaOf = c)}
                 data-testid="calls-agenda"
-                ><ListChecks class="size-3.5" aria-hidden="true" /> {agendaLabel(c)}</Button
+                ><ListChecks aria-hidden="true" /> {agendaLabel(c)}</Button
               >
             {/if}
             {#if hosting(c)}
@@ -362,7 +362,7 @@
               class="bg-emerald-600 text-white hover:bg-emerald-700"
               onclick={() => joinCall(c)}
               data-testid="calls-join"
-              >{#if c.externalUrl}<ExternalLink class="size-3.5" aria-hidden="true" /> {m.calls_list_open_link()}{:else}{c.participants.some(
+              >{#if c.externalUrl}<ExternalLink aria-hidden="true" /> {m.calls_list_open_link()}{:else}{c.participants.some(
                   (p) => p.userId === data.me && p.joinedAt !== null,
                 )
                   ? m.calls_list_rejoin()
@@ -376,7 +376,7 @@
 
   {#if upcoming.length > 0}
     <section class="mt-8 max-w-2xl" aria-labelledby="calls-upcoming">
-      <h2 id="calls-upcoming" class="text-sm font-semibold text-muted-foreground">{m.calls_list_upcoming()}</h2>
+      <Heading level={2} id="calls-upcoming" class="text-muted-foreground">{m.calls_list_upcoming()}</Heading>
       <ul
         class="mt-2 divide-y divide-border rounded-lg border border-border"
         data-testid="calls-upcoming"
@@ -388,7 +388,7 @@
             data-id={c.id}
           >
             <span
-              class="grid size-8 shrink-0 place-items-center rounded-full bg-foreground/[0.06] text-muted-foreground"
+              class="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground"
             >
               <CalendarClock class="size-4" aria-hidden="true" />
             </span>
@@ -408,7 +408,7 @@
               variant="outline"
               onclick={() => (agendaOf = c)}
               data-testid="calls-agenda"
-              ><ListChecks class="size-3.5" aria-hidden="true" /> {agendaLabel(c)}</Button
+              ><ListChecks aria-hidden="true" /> {agendaLabel(c)}</Button
             >
             {#if hosting(c)}
               <Button
@@ -431,7 +431,7 @@
   {/if}
 
   <section class="mt-8 max-w-2xl" aria-labelledby="calls-recent">
-    <h2 id="calls-recent" class="text-sm font-semibold text-muted-foreground">{m.calls_list_recent()}</h2>
+    <Heading level={2} id="calls-recent" class="text-muted-foreground">{m.calls_list_recent()}</Heading>
     {#if recent.length === 0}
       <p class="mt-2 text-sm text-muted-foreground" data-testid="calls-empty">
         {m.calls_list_empty()}
@@ -451,7 +451,7 @@
           >
             <span
               class={[
-                'grid size-8 shrink-0 place-items-center rounded-full',
+                'flex size-8 shrink-0 items-center justify-center rounded-full',
                 h.tone === 'missed'
                   ? 'bg-destructive/10 text-destructive'
                   : 'bg-foreground/[0.06] text-muted-foreground',
@@ -500,11 +500,12 @@
             </span>
             {#if data.transcripts[c.id]}
               <!-- eslint-disable svelte/no-navigation-without-resolve -- resolve('/calls') plus the call's id (a module page, not a core route id) -->
-              <a
+              <Badge
                 href={`${resolve('/calls')}/${encodeURIComponent(c.id)}/transcript`}
-                class="inline-flex shrink-0 items-center gap-1 rounded-full bg-foreground/[0.06] px-2.5 py-1 text-xs font-medium hover:bg-foreground/[0.1]"
+                variant="secondary"
+                class="shrink-0"
                 data-testid="calls-transcript-link"
-                ><FileText class="size-3.5" aria-hidden="true" />{m.calls_list_transcript()}</a
+                ><FileText aria-hidden="true" />{m.calls_list_transcript()}</Badge
               >
               <!-- eslint-enable svelte/no-navigation-without-resolve -->
             {/if}

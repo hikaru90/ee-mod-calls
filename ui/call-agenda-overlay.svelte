@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Check from '@lucide/svelte/icons/check'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import ChevronUp from '@lucide/svelte/icons/chevron-up'
   import ListChecks from '@lucide/svelte/icons/list-checks'
@@ -7,7 +6,7 @@
   import SkipForward from '@lucide/svelte/icons/skip-forward'
   import { onDestroy, onMount } from 'svelte'
   import { shownProblemOf, type AgendaClient, type CallDto } from '../published/client'
-  import { ErrorNotice } from 'eigen-sdk/official/ui'
+  import { Button, Checkbox, ErrorNotice } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import { m } from './m'
   import { AgendaField } from 'eigen-sdk/official/ui'
@@ -95,14 +94,15 @@
     {:else}
       <span class="min-w-0 flex-1 truncate text-neutral-300">{m.calls_agenda_title()}</span>
     {/if}
-    <button
-      type="button"
-      class="shrink-0 text-neutral-400 hover:text-white"
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      class="shrink-0 text-neutral-400 hover:bg-white/10 hover:text-white"
       aria-expanded={open}
       aria-label={open ? m.calls_agenda_collapse() : m.calls_agenda_expand()}
       data-testid="call-agenda-toggle"
       onclick={() => (open = !open)}
-      >{#if open}<ChevronDown class="size-4" />{:else}<ChevronUp class="size-4" />{/if}</button
+      >{#if open}<ChevronDown />{:else}<ChevronUp />{/if}</Button
     >
   </div>
 
@@ -111,38 +111,33 @@
       {#if editing}
         <AgendaField bind:rows dark />
         <div class="flex justify-end gap-2">
-          <button type="button" class="h-7 rounded-md px-2 text-xs text-neutral-300 hover:text-white" onclick={() => (editing = false)}
-            >{m.calls_agenda_cancel()}</button
+          <Button variant="ghost" size="xs" class="text-neutral-300 hover:bg-white/10 hover:text-white" onclick={() => (editing = false)}
+            >{m.calls_agenda_cancel()}</Button
           >
-          <button
-            type="button"
-            class="h-7 rounded-md bg-white px-2.5 text-xs font-semibold text-neutral-900 hover:bg-white/90"
+          <Button
+            variant="secondary"
+            size="xs"
             disabled={busy}
             data-testid="call-agenda-save"
-            onclick={save}>{m.calls_agenda_save()}</button
+            onclick={save}>{m.calls_agenda_save()}</Button
           >
         </div>
       {:else}
         {#if agenda.length === 0}
-          <p class="text-xs text-neutral-400">{m.calls_agenda_empty()}</p>
+          <p class="type-small text-neutral-400">{m.calls_agenda_empty()}</p>
         {/if}
         <ol class="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
           {#each agenda as p (p.id)}
             <li class="flex items-center gap-2" data-testid="call-agenda-point" data-done={p.doneAt !== null}>
-              <button
-                type="button"
-                class={[
-                  'grid size-4 shrink-0 place-items-center rounded border',
-                  p.doneAt ? 'border-white/60 bg-white/80 text-neutral-900' : 'border-white/25 hover:border-white/60',
-                ]}
-                role="checkbox"
-                aria-checked={p.doneAt !== null}
+              <Checkbox
+                class="border-white/25 hover:border-white/60 data-checked:border-white/60 data-checked:bg-white/80 data-checked:text-neutral-900"
+                checked={p.doneAt !== null}
                 aria-label={p.doneAt ? m.calls_agenda_untick({ title: p.title }) : m.calls_agenda_tick({ title: p.title })}
                 title={p.doneByTranscript ? m.calls_agenda_done_by_transcript() : p.doneByName ? m.calls_agenda_done_by({ name: p.doneByName }) : undefined}
                 disabled={busy}
                 data-testid="call-agenda-tick"
-                onclick={() => tick(p.id, p.doneAt === null)}>{#if p.doneAt}<Check class="size-3" />{/if}</button
-              >
+                onCheckedChange={(on) => tick(p.id, on)}
+              />
               <span
                 class={[
                   'min-w-0 flex-1 truncate',
@@ -159,22 +154,23 @@
         </ol>
         <div class="flex items-center gap-2">
           {#if next || running}
-            <button
-              type="button"
-              class="inline-flex h-7 items-center gap-1 rounded-md bg-white/15 px-2.5 text-xs font-medium hover:bg-white/25"
+            <Button
+              variant="secondary"
+              size="xs"
               disabled={busy}
               data-testid="call-agenda-next"
               onclick={startNext}
-              ><SkipForward class="size-3.5" aria-hidden="true" />
-              {next ? (running ? m.calls_agenda_next({ title: next.title }) : m.calls_agenda_start({ title: next.title })) : m.calls_agenda_finish()}</button
+              ><SkipForward aria-hidden="true" />
+              {next ? (running ? m.calls_agenda_next({ title: next.title }) : m.calls_agenda_start({ title: next.title })) : m.calls_agenda_finish()}</Button
             >
           {/if}
           {#if client.set}
-            <button
-              type="button"
-              class="ml-auto inline-flex items-center gap-1 text-xs text-neutral-400 hover:text-white"
+            <Button
+              variant="ghost"
+              size="xs"
+              class="ml-auto text-neutral-400 hover:bg-white/10 hover:text-white"
               data-testid="call-agenda-edit"
-              onclick={edit}><Pencil class="size-3.5" aria-hidden="true" /> {m.calls_agenda_edit()}</button
+              onclick={edit}><Pencil aria-hidden="true" /> {m.calls_agenda_edit()}</Button
             >
           {/if}
         </div>

@@ -294,39 +294,35 @@
                   data-testid="guest-preview-video"
                 ></video>
               {:else}
-                <div class="grid size-full place-items-center text-sm text-neutral-400">
+                <div class="flex size-full items-center justify-center type-body text-neutral-400">
                   {m.calls_guest_camera_off()}
                 </div>
               {/if}
               <span
-                class="absolute bottom-2 left-2 rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white"
+                class="absolute bottom-2 left-2 rounded-md bg-black/60 px-2 py-1 type-small font-medium text-white"
                 >{name.trim()}</span
               >
             </div>
             <div class="flex justify-center gap-2">
-              <button
-                type="button"
-                class={[
-                  'grid size-11 place-items-center rounded-full',
-                  micOn ? 'bg-foreground/[0.08]' : 'bg-foreground text-background',
-                ]}
+              <Button
+                variant={micOn ? 'secondary' : 'default'}
+                size="icon"
+                class="rounded-full"
                 aria-label={micOn ? m.calls_view_mute() : m.calls_view_unmute()}
                 aria-pressed={!micOn}
                 disabled={!preview}
                 onclick={() => toggle('audio')}
-                >{#if micOn}<Mic class="size-5" />{:else}<MicOff class="size-5" />{/if}</button
+                >{#if micOn}<Mic />{:else}<MicOff />{/if}</Button
               >
-              <button
-                type="button"
-                class={[
-                  'grid size-11 place-items-center rounded-full',
-                  camOn ? 'bg-foreground/[0.08]' : 'bg-foreground text-background',
-                ]}
+              <Button
+                variant={camOn ? 'secondary' : 'default'}
+                size="icon"
+                class="rounded-full"
                 aria-label={camOn ? m.calls_view_camera_off() : m.calls_view_camera_on()}
                 aria-pressed={!camOn}
                 disabled={!preview}
                 onclick={() => toggle('video')}
-                >{#if camOn}<Video class="size-5" />{:else}<VideoOff class="size-5" />{/if}</button
+                >{#if camOn}<Video />{:else}<VideoOff />{/if}</Button
               >
             </div>
             {#if mediaProblem}<p

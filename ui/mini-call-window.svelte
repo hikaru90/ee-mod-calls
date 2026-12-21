@@ -5,6 +5,7 @@
   import PhoneOff from '@lucide/svelte/icons/phone-off'
   import Video from '@lucide/svelte/icons/video'
   import VideoOff from '@lucide/svelte/icons/video-off'
+  import { Button } from 'eigen-sdk/official/ui'
   import { tilesOf } from './call-state'
   import CallTile from './call-tile.svelte'
   import { gridLayout } from './layout'
@@ -55,41 +56,37 @@
     </div>
   </div>
   <div class="flex shrink-0 items-center justify-center gap-2 pt-1">
-    <button
-      type="button"
-      class={[
-        'grid size-8 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-50',
-        s.mic ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-white text-neutral-900 hover:bg-white/90',
-      ]}
+    <Button
+      variant={s.mic ? 'ghost' : 'secondary'}
+      size="icon"
+      class={['rounded-full', s.mic && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
       aria-label={s.mic ? m.calls_view_mute() : m.calls_view_unmute()}
       title={s.mic ? m.calls_view_mute() : m.calls_view_unmute()}
       aria-pressed={!s.mic}
       disabled={s.phase !== 'connected'}
       data-testid="call-mini-mic"
       onclick={() => active.turn('microphone', !s.mic)}
-      >{#if s.mic}<Mic class="size-4" />{:else}<MicOff class="size-4" />{/if}</button
+      >{#if s.mic}<Mic />{:else}<MicOff />{/if}</Button
     >
-    <button
-      type="button"
-      class={[
-        'grid size-8 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-50',
-        s.camera ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-white text-neutral-900 hover:bg-white/90',
-      ]}
+    <Button
+      variant={s.camera ? 'ghost' : 'secondary'}
+      size="icon"
+      class={['rounded-full', s.camera && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
       aria-label={s.camera ? m.calls_view_camera_off() : m.calls_view_camera_on()}
       title={s.camera ? m.calls_view_camera_off() : m.calls_view_camera_on()}
       aria-pressed={!s.camera}
       disabled={s.phase !== 'connected'}
       data-testid="call-mini-camera"
       onclick={() => active.turn('camera', !s.camera)}
-      >{#if s.camera}<Video class="size-4" />{:else}<VideoOff class="size-4" />{/if}</button
+      >{#if s.camera}<Video />{:else}<VideoOff />{/if}</Button
     >
-    <button
-      type="button"
-      class="grid h-8 w-11 shrink-0 place-items-center rounded-full bg-red-600 text-white hover:bg-red-700"
+    <Button
+      variant="destructive"
+      class="w-11 rounded-full bg-red-600 text-white hover:bg-red-700"
       aria-label={m.calls_view_hang_up()}
       title={m.calls_view_hang_up()}
       data-testid="call-mini-hangup"
-      onclick={onhangup}><PhoneOff class="size-4" /></button
+      onclick={onhangup}><PhoneOff /></Button
     >
   </div>
 </div>

@@ -8,7 +8,7 @@
   import { brainClient, callsClient, shownProblemOf } from '../../../../published/client'
   import { readingTurns } from '../../../../ui/format'
   import { ErrorNotice } from 'eigen-sdk/official/ui'
-  import { PageFrame } from 'eigen-sdk/official/ui'
+  import { Button, Heading, PageFrame, Text } from 'eigen-sdk/official/ui'
   import { PageHeader } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import type { PageProps } from 'eigen-sdk/official/ui/types'
@@ -104,25 +104,22 @@
       <div class="flex flex-wrap items-center gap-2 text-sm" data-testid="call-transcript-delete">
         {#if confirmingDelete}
           <span>{m.calls_transcript_delete_confirm()}</span>
-          <button
-            type="button"
-            class="rounded-md bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50"
+          <Button
+            variant="destructive"
             disabled={deleting}
             data-testid="call-transcript-delete-confirm"
-            onclick={deleteTranscript}>{m.calls_transcript_delete()}</button
+            onclick={deleteTranscript}>{m.calls_transcript_delete()}</Button
           >
-          <button
-            type="button"
-            class="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
+          <Button
+            variant="ghost"
             disabled={deleting}
-            onclick={() => (confirmingDelete = false)}>{m.calls_transcript_cancel()}</button
+            onclick={() => (confirmingDelete = false)}>{m.calls_transcript_cancel()}</Button
           >
         {:else}
-          <button
-            type="button"
-            class="rounded-md border px-3 py-1.5 text-muted-foreground hover:text-foreground"
+          <Button
+            variant="outline"
             data-testid="call-transcript-delete-start"
-            onclick={() => (confirmingDelete = true)}>{m.calls_transcript_delete_start()}</button
+            onclick={() => (confirmingDelete = true)}>{m.calls_transcript_delete_start()}</Button
           >
         {/if}
       </div>
@@ -190,9 +187,9 @@
             aria-label={m.calls_transcript_chat_in_call()}
             data-testid="call-transcript-chat-panel"
           >
-            <h2 class="text-sm font-semibold">
-              {m.calls_transcript_chat()} <span class="font-normal text-muted-foreground">· {chatLines.length}</span>
-            </h2>
+            <Heading level={3}>
+              {m.calls_transcript_chat()} <Text tone="muted">· {chatLines.length}</Text>
+            </Heading>
             <ol class="flex flex-col gap-2.5">
               {#each chatLines as t (t.key)}
                 <li class="min-w-0" data-testid="call-transcript-chat-line">
