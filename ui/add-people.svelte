@@ -61,7 +61,7 @@
   data-testid="call-add-people"
 >
   <div class="mb-2 flex items-center justify-between">
-    <Heading level={3} as="p" class="text-neutral-400">{m.calls_view_add_people()}</Heading>
+    <Heading level={3} as="div" class="text-neutral-400">{m.calls_view_add_people()}</Heading>
     <Button
       variant="inverse"
       size="icon-xs"

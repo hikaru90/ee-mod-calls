@@ -1,11 +1,23 @@
 {
   "id": "calls",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "coreApi": "^1.12.0",
   "mounts": [
-    { "prefix": "/calls", "kind": "page" },
-    { "prefix": "/join", "kind": "page" },
-    { "prefix": "/api/calls", "kind": "api" }
+    {
+      "prefix": "/calls",
+      "kind": "page"
+    },
+    {
+      "prefix": "/join",
+      "kind": "page"
+    },
+    {
+      "prefix": "/api/calls",
+      "kind": "api"
+    }
   ],
-  "ports": ["calls.scheduler", "calls.in-call"]
+  "ports": [
+    "calls.scheduler",
+    "calls.in-call"
+  ]
 }
