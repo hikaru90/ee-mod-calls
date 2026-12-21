@@ -88,7 +88,7 @@ describe('calls.* tools', () => {
     expect(await tool('calls.list').handler(human('ben'), {})).toMatchObject({
       calls: [{ id: out.call.id }],
     })
-    expect(await tool('calls.list').handler(human('cat'), {})).toEqual({ calls: [], summaries: {} })
+    expect(await tool('calls.list').handler(human('cat'), {})).toEqual({ calls: [], summaries: {}, topics: {} })
     await expect(
       tool('calls.end').handler(human('cat'), { call_id: out.call.id }),
     ).rejects.toMatchObject({ code: 'not_found' })

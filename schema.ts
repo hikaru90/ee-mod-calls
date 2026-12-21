@@ -186,6 +186,8 @@ export const callRecaps = pgTable('call_recap', {
     .primaryKey()
     .references(() => calls.id, { onDelete: 'cascade' }),
   recap: text('recap').notNull(),
+  /** One sentence on what the call was about, written with the recap (module migration 0004); null on recaps kept before it. */
+  topic: text('topic'),
   writtenBy: text('written_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   /** When its to-dos were read out of it (call_recap_todo, module migration 0002); null: not yet, or the recap was rewritten since. */

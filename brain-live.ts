@@ -1,6 +1,6 @@
 import { brainAnswersOf, companyOf, EmptyReplyError, parseLlmJsonPayload, type OfficialModuleContext } from 'eigen-sdk/official'
 import { z } from 'zod'
-import { brainAnswerMessages, brainRecapMessages, recapTodoMessages, type CallBrain } from './brain'
+import { brainAnswerMessages, brainRecapMessages, MAX_RECAP_TOPIC_CHARS, recapTodoMessages, recapTopicMessages, type CallBrain } from './brain'
 import { MAX_RECAP_TODO_CHARS, MAX_RECAP_TODOS } from './recap-todos'
 
 /**
@@ -128,6 +128,32 @@ export function createLiveBrain(d: LiveBrainDeps): CallBrain {
         }
         throw new Error(`The AI’s to-do list for a call summary couldn’t be used (${RECAP_TODO_ATTEMPTS} tries).`)
       }),
+    recapTopic: (input) =>
+      asUser(input.userId, async () => {
+        const language = await d.language(input.userId)
+        // Billed under the summary's task: the topic line is part of writing the call's summary.
+        for (let attempt = 1; attempt <= RECAP_TODO_ATTEMPTS; attempt++) {
+          const response = await d.complete({
+            userId: input.userId,
+            messages: recapTopicMessages(input, MAX_RECAP_TOPIC_CHARS),
+            temperature: 0,
+            task: 'calls.transcript_summary',
+            contentOrigin: 'memory',
+            responseFormat: 'json_object',
+          })
+          let topic: string
+          try {
+            topic = recapTopicReply.parse(parseLlmJsonPayload(replyText(response))).topic
+          } catch (err) {
+            if (err instanceof EmptyReplyError) throw err
+            // The kind of failure only: the message may quote the recap.
+            console.warn('[calls] a recap’s topic line could not be used', { attempt, reason: err instanceof Error ? err.name : 'unknown' })
+            continue
+          }
+          return d.assertOutputScript(topic, { language, what: 'call topic line', source: [input.callTitle, input.recap].join('\n') })
+        }
+        throw new Error(`The AI’s topic line for a call summary couldn’t be used (${RECAP_TODO_ATTEMPTS} tries).`)
+      }),
   }
 }
 
@@ -135,6 +161,7 @@ const RECAP_TODO_ATTEMPTS = 3
 const recapTodosReply = z
   .object({ todos: z.array(z.string().trim().min(1).max(MAX_RECAP_TODO_CHARS)).max(MAX_RECAP_TODOS) })
   .strict()
+const recapTopicReply = z.object({ topic: z.string().trim().min(1).max(MAX_RECAP_TOPIC_CHARS) }).strict()
 
 /**
  * Production wiring, all through the SDK context: the company's provider and the gateway's completion

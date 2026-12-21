@@ -213,6 +213,7 @@ const liveCallBrain = (ctx: OfficialModuleContext): CallBrain => {
     answer: (input) => brainCall(() => brain.answer(input)),
     recap: (input) => brainCall(() => brain.recap(input)),
     recapTodos: (input) => brainCall(() => brain.recapTodos(input)),
+    recapTopic: (input) => brainCall(() => brain.recapTopic(input)),
   }
 }
 

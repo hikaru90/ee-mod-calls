@@ -217,7 +217,8 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
       module: CALLS_MODULE_ID,
       summary:
         'List video calls, newest first: a person’s calls (DMs, channels, meetings), or for the agent the meetings it started. Each with state, people and times; ' +
-        'for a person also `summaries`: per ended call they may summarize the summary they made, or null — make one with calls.brain_recap where they switched the Company Brain on, otherwise with calls.transcript_summary (calls with a transcript only).',
+        'for a person also `summaries`: per ended call they may summarize the summary they made, or null — make one with calls.brain_recap where they switched the Company Brain on, otherwise with calls.transcript_summary (calls with a transcript only) — ' +
+        'and `topics`: per call with a summary, the one sentence on what it was about that was written with it (absent for summaries made before topic lines).',
       auditClass: 'read',
       inputSchema: listInput,
       permission: { roles: ['admin', 'member', 'agent'] },
@@ -226,7 +227,8 @@ export function createCallsTools(opts: CallsToolDeps): ToolDescriptor[] {
         const i = listInput.parse(input)
         const calls = await svc.list(actorOf(ctx), i.limit, { includeCancelled: i.include_cancelled === true })
         if (ctx.principal.kind !== 'human') return { calls }
-        return { calls, summaries: await svc.recapsForList(ctx.principal.id, calls) }
+        const summaries = await svc.recapsForList(ctx.principal.id, calls)
+        return { calls, summaries, topics: await svc.recapTopicsForList(summaries) }
       },
     },
     {

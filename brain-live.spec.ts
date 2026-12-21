@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BRAIN_CALL_SYSTEM_PROMPT, BRAIN_RECAP_SYSTEM_PROMPT } from './brain'
+import { BRAIN_CALL_SYSTEM_PROMPT, BRAIN_RECAP_SYSTEM_PROMPT, MAX_RECAP_TOPIC_CHARS } from './brain'
 import { assertOutputScript, EmptyReplyError } from 'eigen-sdk/official'
 import { createLiveBrain, replyText, type LiveBrainDeps } from './brain-live'
 
@@ -86,6 +86,22 @@ describe('createLiveBrain', () => {
       name: 'OutputScriptError',
       scripts: ['Han'],
     })
+  })
+
+  it('a recap’s topic line: one JSON sentence from the recap alone, as its writer, billed with the summary (owner 2026-12-21)', async () => {
+    const { deps, log, completions } = fakes({ reply: '{"topic": " The offer and its launch date. "}' })
+    const out = await createLiveBrain(deps).recapTopic({ userId: 'ann', callTitle: 'Sync', recap: '- Decided: offer goes out tomorrow.' })
+    expect(out).toBe('The offer and its launch date.')
+    expect(log).toEqual(['company-provider', 'db-user:ann', 'complete:ann:ann'])
+    expect(completions[0]).toMatchObject({ userId: 'ann', contentOrigin: 'memory', task: 'calls.transcript_summary', responseFormat: 'json_object', temperature: 0 })
+    expect(completions[0]!.messages[0]!.content).toContain(`at most ${MAX_RECAP_TOPIC_CHARS} characters`)
+    expect(completions[0]!.messages[1]!.content).toContain('- Decided: offer goes out tomorrow.')
+  })
+
+  it('a topic line that is not the asked shape is tried again, then refused loud — never stored half', async () => {
+    const { deps, completions } = fakes({ reply: '{"topics": ["offer"]}' })
+    await expect(createLiveBrain(deps).recapTopic({ userId: 'ann', callTitle: 'Sync', recap: 'x' })).rejects.toThrow(/topic line .* couldn’t be used \(3 tries\)/)
+    expect(completions).toHaveLength(3)
   })
 
   it('fails loud on a reply without text, with its cause (EmptyReplyError no_text)', async () => {

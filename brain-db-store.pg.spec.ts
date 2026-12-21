@@ -99,10 +99,13 @@ describe.skipIf(!url)('Company Brain stores (Postgres)', () => {
     const other = await make()
     const answers = dbBrainAnswerStore(db)
     expect(await answers.callRecaps([id, other])).toEqual(new Map())
-    await answers.saveCallRecap(id, 'pg-ann', 'Erste Fassung.', at(10))
-    await answers.saveCallRecap(id, 'pg-ben', 'Zweite Fassung.', at(11))
+    await answers.saveCallRecap(id, 'pg-ann', 'Erste Fassung.', at(10), 'Erstes Thema.')
+    await answers.saveCallRecap(id, 'pg-ben', 'Zweite Fassung.', at(11), 'Zweites Thema.')
     expect(await answers.callRecaps([id, other])).toEqual(new Map([[id, 'Zweite Fassung.']]))
     expect(await answers.callRecaps([])).toEqual(new Map())
+    // Its topic line is replaced with it (owner 2026-12-21).
+    expect(await answers.callRecapTopics([id, other])).toEqual(new Map([[id, 'Zweites Thema.']]))
+    expect(await answers.callRecapTopics([])).toEqual(new Map())
   })
 
   it('deleting the call deletes its Brain rows', async () => {

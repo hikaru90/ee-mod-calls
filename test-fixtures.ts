@@ -1,5 +1,5 @@
 import type { AgendaPointDoneInput } from './decision-kinds'
-import type { BrainAskInput, BrainRecapInput, RecapTodosInput } from './brain'
+import type { BrainAskInput, BrainRecapInput, RecapTodosInput, RecapTopicInput } from './brain'
 import type { CallContext, CallContextPort, CallEnded, CallLogPort, ConversationKind } from './context-port'
 import { MemoryBrainAnswerStore } from './brain'
 import { MemoryRecapTodoStore } from './recap-todos'
@@ -191,6 +191,8 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     /** The to-do lists it reads out of recaps next (queued), and every recap it was asked about. */
     todoLists: [] as string[][],
     todoAsks: [] as RecapTodosInput[],
+    /** Every recap it was asked to write a topic line for (the line is "Topics: <call title>"). */
+    topicAsks: [] as RecapTopicInput[],
     next(text: string) {
       this.queue.push(text)
     },
@@ -274,6 +276,10 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
         const todos = brain.todoLists.shift()
         if (todos === undefined) throw new Error('fixture: no to-do list queued (call f.brain.nextTodos first)')
         return todos
+      },
+      async recapTopic(input) {
+        brain.topicAsks.push(input)
+        return `Topics: ${input.callTitle}`
       },
     },
     brainAnswers,

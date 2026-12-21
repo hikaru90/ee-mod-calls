@@ -600,7 +600,10 @@ export function createCallsService(d: CallsDeps) {
     if (said.trim() === '') throw new CallsError('conflict', 'calls_err_no_transcript')
     const recap = (await d.brain.recap({ userId, callTitle: rec.call.title, people: peopleInCall(view), heard: said, whole: true })).trim()
     if (recap === '') throw new Error(`calls: the model gave an empty call recap (${id})`)
-    await d.brainAnswers.saveCallRecap(id, userId, recap, now())
+    // The dashboard's one line on what the call was about (owner 2026-12-21), written once with the recap.
+    const topic = (await d.brain.recapTopic({ userId, callTitle: rec.call.title, recap })).trim()
+    if (topic === '') throw new Error(`calls: the model gave an empty topic line for a call recap (${id})`)
+    await d.brainAnswers.saveCallRecap(id, userId, recap, now(), topic)
     return recap
   }
 
@@ -2026,6 +2029,18 @@ export function createCallsService(d: CallsDeps) {
         .filter((c) => kept.has(c.id) || (wasIn(c) && (said.get(c.id) ?? 0) + (written.get(c.id) ?? 0) > 0))
         .map((c) => c.id)
       return Object.fromEntries(offered.map((id) => [id, kept.get(id) ?? null]))
+    },
+
+    /**
+     * The topic lines of the recaps recapsForList offered this person (owner 2026-12-21: the
+     * dashboard shows one sentence per call, not the recap). Only calls with a kept recap; one kept
+     * before topic lines has none.
+     */
+    async recapTopicsForList(summaries: Record<string, string | null>): Promise<Record<string, string>> {
+      const ids = Object.entries(summaries)
+        .filter(([, recap]) => recap !== null)
+        .map(([id]) => id)
+      return Object.fromEntries(await d.brainAnswers.callRecapTopics(ids))
     },
 
     /** Stores every windowed meeting whose window closed with nobody in it as over; returns how many changed. */

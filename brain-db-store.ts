@@ -28,12 +28,12 @@ export function dbBrainAnswerStore(db: CallsDb): BrainAnswerStore {
         .where(and(eq(callBrainAnswers.callId, callId), eq(callBrainAnswers.askedBy, userId)))
         .orderBy(asc(callBrainAnswers.askedAt), asc(callBrainAnswers.id))) as BrainAnswer[]
     },
-    async saveCallRecap(callId, writtenBy, recap, at) {
+    async saveCallRecap(callId, writtenBy, recap, at, topic) {
       await db
         .insert(callRecaps)
-        .values({ callId, writtenBy, recap, createdAt: at })
+        .values({ callId, writtenBy, recap, topic, createdAt: at })
         // A rewritten recap has its to-dos read again (recap-todo-db-store.ts).
-        .onConflictDoUpdate({ target: callRecaps.callId, set: { recap, writtenBy, createdAt: at, todosReadAt: null } })
+        .onConflictDoUpdate({ target: callRecaps.callId, set: { recap, topic, writtenBy, createdAt: at, todosReadAt: null } })
     },
     async callRecaps(callIds) {
       if (callIds.length === 0) return new Map()
@@ -42,6 +42,15 @@ export function dbBrainAnswerStore(db: CallsDb): BrainAnswerStore {
         .from(callRecaps)
         .where(inArray(callRecaps.callId, callIds))
       return new Map(rows.map((r) => [r.callId, r.recap]))
+    },
+    async callRecapTopics(callIds) {
+      if (callIds.length === 0) return new Map()
+      const rows = await db
+        .select({ callId: callRecaps.callId, topic: callRecaps.topic })
+        .from(callRecaps)
+        .where(inArray(callRecaps.callId, callIds))
+      // A recap kept before topic lines (module migration 0004) has none.
+      return new Map(rows.flatMap((r) => (r.topic === null ? [] : [[r.callId, r.topic] as const])))
     },
   }
 }

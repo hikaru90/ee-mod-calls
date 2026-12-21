@@ -288,6 +288,21 @@ describe('the summary of a call’s whole transcript (wish 8dc2591e)', () => {
     expect(await f.service.recapsForList('ann', forAnn)).toEqual({ [id]: 'Ben’s summary.' })
   })
 
+  it('is written with one sentence on what the call was about, read from the recap as its writer (the dashboard line, owner 2026-12-21)', async () => {
+    const { f, id } = await liveDm()
+    await say(f, 'ben', id, 'Wir machen das Angebot fertig.')
+    await f.service.end(f.user('ann'), id)
+    const forAnn = [await f.service.get('ann', id)]
+    // Offered but not made yet: no topic line.
+    expect(await f.service.recapTopicsForList(await f.service.recapsForList('ann', forAnn))).toEqual({})
+    f.brain.next('Discussed: the offer.')
+    await f.service.transcriptSummary('ann', id)
+    expect(f.brain.topicAsks).toEqual([{ userId: 'ann', callTitle: 'Ann Example, Ben Example', recap: 'Discussed: the offer.' }])
+    expect(await f.service.recapTopicsForList(await f.service.recapsForList('ann', forAnn))).toEqual({ [id]: 'Topics: Ann Example, Ben Example' })
+    // Someone who may not read the recap gets no line either: only calls recapsForList offered.
+    expect(await f.service.recapTopicsForList({})).toEqual({})
+  })
+
   it('not while the call goes on, not without a transcript, not for someone who was not in the call', async () => {
     const { f, id } = await liveDm()
     await say(f, 'ben', id, 'Hallo.')
