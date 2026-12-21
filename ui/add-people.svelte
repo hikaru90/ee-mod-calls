@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SearchIcon from '@lucide/svelte/icons/search'
   import X from '@lucide/svelte/icons/x'
   import { SvelteSet } from 'svelte/reactivity'
   import type { CallDto, CallPeopleClient } from '../published/client'
@@ -72,13 +73,16 @@
     <p class="text-xs text-neutral-400" data-testid="call-add-people-empty">{m.calls_view_add_people_empty()}</p>
   {:else}
     {#if offered.length > 6}
-      <input
-        type="search"
-        class="mb-2 h-9 w-full rounded-md border border-white/15 bg-neutral-800 px-2 text-sm text-white focus:border-white/40 focus:outline-none"
-        aria-label={m.calls_view_add_people_title()}
-        bind:value={filter}
-        data-testid="call-add-people-filter"
-      />
+      <div class="relative mb-2 w-full">
+        <SearchIcon class="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
+        <input
+          type="search"
+          class="surface-rim h-8 w-full min-w-0 rounded-md bg-card pr-3 pl-9 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={m.calls_view_add_people_title()}
+          bind:value={filter}
+          data-testid="call-add-people-filter"
+        />
+      </div>
     {/if}
     <ul class="flex max-h-64 flex-col gap-1 overflow-y-auto">
       {#each shown as p (p.id)}
