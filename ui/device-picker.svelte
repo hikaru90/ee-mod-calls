@@ -66,9 +66,8 @@
   <div class="mb-2 flex items-center justify-between">
     <Heading level={3} as="p" class="text-neutral-400">{m.calls_view_devices()}</Heading>
     <Button
-      variant="ghost"
+      variant="inverse"
       size="icon-xs"
-      class="text-neutral-400 hover:bg-white/10 hover:text-white"
       aria-label={m.calls_device_close()}
       onclick={onclose}><X /></Button
     >
@@ -162,9 +161,8 @@
     >
       <p class="min-w-0 flex-1">{active.deviceProblem}</p>
       <Button
-        variant="ghost"
+        variant="inverse"
         size="icon-xs"
-        class="text-neutral-400 hover:bg-white/10 hover:text-white"
         aria-label={m.calls_view_dismiss()}
         onclick={() => active.dismissDeviceProblem()}><X /></Button
       >

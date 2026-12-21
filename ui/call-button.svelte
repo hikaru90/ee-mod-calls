@@ -74,8 +74,7 @@
 
 <div class="relative shrink-0">
   <Button
-    variant="outline"
-    class={live ? 'bg-emerald-600 text-white hover:bg-emerald-700' : undefined}
+    variant={live ? 'accent' : 'outline'}
     aria-label={live
       ? m.calls_guest_join()
       : kind === 'dm'

@@ -311,9 +311,8 @@
   onclick: () => void,
 )}
   <Button
-    variant={pressed ? 'secondary' : 'ghost'}
+    variant={pressed ? 'secondary' : 'inverse'}
     size="icon"
-    class={['rounded-full', !pressed && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
     aria-label={label}
     title={label}
     aria-pressed={pressed}
@@ -373,9 +372,9 @@
         >
       {:else}
         <Button
-          variant="ghost"
+          variant="inverse"
           size="xs"
-          class="shrink-0 bg-white/10 hover:bg-white/20 hover:text-white"
+          class="shrink-0"
           title={m.calls_view_stop_all_title()}
           disabled={s.phase !== 'connected'}
           data-testid="call-transcript-call-toggle"
@@ -432,8 +431,7 @@
               onclick={() => active.call && onopen(active.call.id)}>{m.calls_view_back_to_call()}</Button
             >
             <Button
-            variant="ghost"
-            class="border border-white/20 hover:bg-white/10 hover:text-white"
+            variant="inverse"
               data-testid="call-back"
               onclick={onleave}>{leaveLabel}</Button
             >
@@ -477,8 +475,7 @@
             >
           {/if}
           <Button
-            variant="ghost"
-            class="border border-white/20 hover:bg-white/10 hover:text-white"
+            variant="inverse"
             data-testid="call-back"
             onclick={onleave}>{leaveLabel}</Button
           >
@@ -508,8 +505,7 @@
             <!-- eslint-disable svelte/no-navigation-without-resolve -- the page passes it through resolve() -->
             <Button
               href={transcriptHref}
-              variant="ghost"
-              class="border border-white/20 hover:bg-white/10 hover:text-white"
+              variant="inverse"
               data-testid="call-transcript-link">{m.calls_view_transcript()}</Button
             >
             <!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -522,8 +518,7 @@
             >
           {/if}
           <Button
-            variant="ghost"
-            class="border border-white/20 hover:bg-white/10 hover:text-white"
+            variant="inverse"
             data-testid="call-back"
             onclick={onleave}>{leaveLabel}</Button
           >
@@ -547,9 +542,8 @@
               >
                 <p class="min-w-0 flex-1">{n.message}</p>
                 <Button
-                  variant="ghost"
+                  variant="inverse"
                   size="icon-xs"
-                  class="text-neutral-400 hover:bg-white/10 hover:text-white"
                   aria-label={m.calls_view_dismiss()}
                   onclick={() => active.dismissNotice(n.device)}><X /></Button
                 >
@@ -563,9 +557,8 @@
               >
                 <p class="min-w-0 flex-1">{mini.problem}</p>
                 <Button
-                  variant="ghost"
+                  variant="inverse"
                   size="icon-xs"
-                  class="text-neutral-400 hover:bg-white/10 hover:text-white"
                   aria-label={m.calls_view_dismiss()}
                   onclick={() => mini.dismissProblem()}><X /></Button
                 >
@@ -593,9 +586,8 @@
                 {/if}
                 {#if !transcription.unavailable}
                   <Button
-                  variant="ghost"
+                  variant="inverse"
                   size="icon-xs"
-                  class="text-neutral-400 hover:bg-white/10 hover:text-white"
                     aria-label={m.calls_view_dismiss()}
                     onclick={() => transcription?.dismissProblem()}><X /></Button
                   >
@@ -723,9 +715,8 @@
                 {m.calls_view_invite()}
               </Heading>
               <Button
-                variant="ghost"
+                variant="inverse"
                 size="icon-xs"
-                class="text-neutral-400 hover:bg-white/10 hover:text-white"
                 aria-label={m.calls_view_close_invite()}
                 onclick={() => (inviteOpen = false)}><X /></Button
               >
@@ -763,9 +754,8 @@
         >
           <ErrorNotice class="min-w-0 flex-1" error={muteError.error} agent={muteError.agent} attempted="Muting someone in a call" />
           <Button
-                  variant="ghost"
+                  variant="inverse"
                   size="icon-xs"
-                  class="text-neutral-400 hover:bg-white/10 hover:text-white"
             aria-label={m.calls_view_dismiss()}
             onclick={() => (muteError = null)}><X /></Button
           >
@@ -813,9 +803,8 @@
         {/if}
         {#if transcription && !transcription.unavailable}
           <Button
-            variant={!(transcription.on) ? 'secondary' : 'ghost'}
+            variant={!(transcription.on) ? 'secondary' : 'inverse'}
             size="icon"
-            class={['rounded-full', !(!(transcription.on)) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
             aria-label={transcription.on
               ? m.calls_view_transcribe_stop()
               : m.calls_view_transcribe_start()}
@@ -832,9 +821,9 @@
         {/if}
         {#if brain}
           <Button
-            variant={brainOpen ? 'secondary' : 'ghost'}
+            variant={brainOpen ? 'secondary' : 'inverse'}
             size="icon"
-            class={['relative rounded-full', !(brainOpen) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
+            class="relative"
             aria-label={m.calls_view_brain()}
             title={brain.listening
               ? m.calls_view_brain_on_title()
@@ -850,9 +839,9 @@
         {/if}
         {#if chat}
           <Button
-            variant={chat.open ? 'secondary' : 'ghost'}
+            variant={chat.open ? 'secondary' : 'inverse'}
             size="icon"
-            class={['relative rounded-full', !(chat.open) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
+            class="relative"
             aria-label={unread > 0 ? m.calls_view_chat_unread({ count: unread }) : m.calls_view_chat()}
             title={unread > 0 ? m.calls_view_chat_new_title({ count: unread }) : m.calls_view_chat_title()}
             aria-expanded={chat.open}
@@ -860,7 +849,7 @@
             onclick={toggleChat}
             ><MessageSquare />{#if unread > 0}<Badge
                 variant="destructive"
-                class="absolute -top-1 -right-1 bg-red-600 text-white tabular-nums"
+                class="absolute -top-1 -right-1"
                 aria-hidden="true"
                 data-testid="call-chat-unread">{unread > 99 ? '99+' : unread}</Badge
               >{/if}</Button
@@ -868,9 +857,8 @@
         {/if}
         {#if people && !(active.call ?? call).externalUrl}
           <Button
-            variant={addOpen ? 'secondary' : 'ghost'}
+            variant={addOpen ? 'secondary' : 'inverse'}
             size="icon"
-            class={['rounded-full', !(addOpen) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
             aria-label={m.calls_view_add_people()}
             title={m.calls_view_add_people_title()}
             aria-expanded={addOpen}
@@ -881,9 +869,8 @@
         {/if}
         {#if invite}
           <Button
-            variant={inviteOpen ? 'secondary' : 'ghost'}
+            variant={inviteOpen ? 'secondary' : 'inverse'}
             size="icon"
-            class={['rounded-full', !(inviteOpen) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
             aria-label={m.calls_view_invite()}
             title={m.calls_view_invite_title()}
             aria-expanded={inviteOpen}
@@ -894,9 +881,8 @@
         {/if}
         {#if mini.supported}
           <Button
-            variant={mini.open ? 'secondary' : 'ghost'}
+            variant={mini.open ? 'secondary' : 'inverse'}
             size="icon"
-            class={['rounded-full', !(mini.open) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
             aria-label={mini.open ? m.calls_view_mini_close() : m.calls_view_mini_open()}
             title={mini.open ? m.calls_view_mini_close() : m.calls_view_mini_title()}
             aria-pressed={mini.open}
@@ -906,9 +892,8 @@
           >
         {/if}
         <Button
-            variant={devicesOpen ? 'secondary' : 'ghost'}
+            variant={devicesOpen ? 'secondary' : 'inverse'}
             size="icon"
-            class={['rounded-full', !(devicesOpen) && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
           aria-label={m.calls_view_devices()}
           title={m.calls_view_devices_title()}
           aria-expanded={devicesOpen}
@@ -917,8 +902,7 @@
           onclick={toggleDevices}><Settings2 /></Button
         >
         <Button
-          variant="destructive"
-          class="w-14 rounded-full bg-red-600 text-white hover:bg-red-700 hover:text-white"
+          variant="danger"
           aria-label={m.calls_view_hang_up()}
           title={m.calls_view_hang_up()}
           data-testid="call-hangup"

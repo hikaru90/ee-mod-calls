@@ -50,9 +50,8 @@
   <div class="flex items-center gap-2 border-b border-white/10 px-4 py-3">
     <Heading level={3} as="h2" class="flex-1">{m.calls_view_brain()}</Heading>
     <Button
-      variant="ghost"
+      variant="inverse"
       size="icon-xs"
-      class="text-neutral-400 hover:bg-white/10 hover:text-white"
       aria-label={m.calls_brain_close()}
       onclick={onclose}><X /></Button
     >

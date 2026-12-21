@@ -359,7 +359,7 @@
               >
             {/if}
             <Button
-              class="bg-emerald-600 text-white hover:bg-emerald-700"
+              variant="accent"
               onclick={() => joinCall(c)}
               data-testid="calls-join"
               >{#if c.externalUrl}<ExternalLink aria-hidden="true" /> {m.calls_list_open_link()}{:else}{c.participants.some(

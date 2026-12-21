@@ -95,9 +95,9 @@
       <span class="min-w-0 flex-1 truncate text-neutral-300">{m.calls_agenda_title()}</span>
     {/if}
     <Button
-      variant="ghost"
+      variant="inverse"
       size="icon-xs"
-      class="shrink-0 text-neutral-400 hover:bg-white/10 hover:text-white"
+      class="shrink-0"
       aria-expanded={open}
       aria-label={open ? m.calls_agenda_collapse() : m.calls_agenda_expand()}
       data-testid="call-agenda-toggle"
@@ -111,7 +111,7 @@
       {#if editing}
         <AgendaField bind:rows dark />
         <div class="flex justify-end gap-2">
-          <Button variant="ghost" size="xs" class="text-neutral-300 hover:bg-white/10 hover:text-white" onclick={() => (editing = false)}
+          <Button variant="inverse" size="xs" onclick={() => (editing = false)}
             >{m.calls_agenda_cancel()}</Button
           >
           <Button
@@ -166,9 +166,9 @@
           {/if}
           {#if client.set}
             <Button
-              variant="ghost"
+              variant="inverse"
               size="xs"
-              class="ml-auto text-neutral-400 hover:bg-white/10 hover:text-white"
+              class="ml-auto"
               data-testid="call-agenda-edit"
               onclick={edit}><Pencil aria-hidden="true" /> {m.calls_agenda_edit()}</Button
             >

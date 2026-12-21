@@ -87,9 +87,9 @@
   </div>
   {#if onmute && tile.kind === 'camera' && tile.micOn}
     <Button
-      variant="ghost"
+      variant=\"inverse\"
       size={size === 'small' ? 'icon-xs' : 'icon'}
-      class={['absolute bg-black/60 text-white hover:bg-black/80 hover:text-white', size === 'small' ? 'top-1 right-1' : 'top-2 right-2']}
+      class={['absolute', size === 'small' ? 'top-1 right-1' : 'top-2 right-2']}
       aria-label={m.calls_tile_mute({ name: tile.name })}
       title={m.calls_tile_mute({ name: tile.name })}
       data-testid="call-tile-mute"

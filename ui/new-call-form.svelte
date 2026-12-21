@@ -216,7 +216,7 @@
       {#if when === 'now' && !done.call.externalUrl}
         <Button
           type="button"
-          class="bg-emerald-600 text-white hover:bg-emerald-700"
+          variant="accent"
           onclick={() => done && onjoin(done.call)}
           data-testid="new-call-join">{m.calls_new_join()}</Button
         >

@@ -57,9 +57,8 @@
   </div>
   <div class="flex shrink-0 items-center justify-center gap-2 pt-1">
     <Button
-      variant={s.mic ? 'ghost' : 'secondary'}
+      variant={s.mic ? 'inverse' : 'secondary'}
       size="icon"
-      class={['rounded-full', s.mic && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
       aria-label={s.mic ? m.calls_view_mute() : m.calls_view_unmute()}
       title={s.mic ? m.calls_view_mute() : m.calls_view_unmute()}
       aria-pressed={!s.mic}
@@ -69,9 +68,8 @@
       >{#if s.mic}<Mic />{:else}<MicOff />{/if}</Button
     >
     <Button
-      variant={s.camera ? 'ghost' : 'secondary'}
+      variant={s.camera ? 'inverse' : 'secondary'}
       size="icon"
-      class={['rounded-full', s.camera && 'bg-white/15 text-white hover:bg-white/25 hover:text-white']}
       aria-label={s.camera ? m.calls_view_camera_off() : m.calls_view_camera_on()}
       title={s.camera ? m.calls_view_camera_off() : m.calls_view_camera_on()}
       aria-pressed={!s.camera}
@@ -81,8 +79,7 @@
       >{#if s.camera}<Video />{:else}<VideoOff />{/if}</Button
     >
     <Button
-      variant="destructive"
-      class="w-11 rounded-full bg-red-600 text-white hover:bg-red-700"
+      variant="danger"
       aria-label={m.calls_view_hang_up()}
       title={m.calls_view_hang_up()}
       data-testid="call-mini-hangup"
