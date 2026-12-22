@@ -196,7 +196,7 @@ export function calendarOverPort(get: <T>(name: string) => Promise<T>): CallsCal
   }
 }
 
-/** Wish round 12-10: Jev decides per open agenda point (enforced, no current judge). */
+/** Wish round 12-10: Clef decides per open agenda point (enforced, no current judge). */
 const liveAgendaJudge = (ctx: OfficialModuleContext): CallAgendaJudge => async ({ requestedBy, items }) => {
   const { callsAgendaPointDone } = await import('./decision-kinds')
   // The batch API is pickMany (calendar's): the points are about the asker's own call, so they are its subject.

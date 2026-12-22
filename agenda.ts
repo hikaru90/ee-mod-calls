@@ -7,7 +7,7 @@ import { CallsError } from './errors'
  * minutes. Anyone in the call starts the next point — the "time cut": the
  * running point ends there and the next one starts, so every point that ran
  * keeps its own start and end (the segments the recap and the agent read).
- * A point is ticked done by a person, or by Jev reading the transcript
+ * A point is ticked done by a person, or by Clef reading the transcript
  * (calls.agenda_point_done); a person can always untick.
  *
  * Stored with the call (call.agenda, jsonb, drizzle/0269_call_agenda.sql):
@@ -27,7 +27,7 @@ export type AgendaPoint = {
   endedAt: string | null
   /** Ticked done at; null: open. */
   doneAt: string | null
-  /** Who ticked it: a participant id, or AGENDA_BY_DECISION when Jev did from the transcript. */
+  /** Who ticked it: a participant id, or AGENDA_BY_DECISION when Clef did from the transcript. */
   doneBy: string | null
   /** A person unticked it: the transcript never ticks it again (a person's word wins). */
   reopenedAt: string | null
@@ -164,7 +164,7 @@ export function agendaSegments(agenda: readonly AgendaPoint[], now: Date): Agend
 }
 
 /**
- * The points Jev is asked about after new speech: open (not ticked) and
+ * The points Clef is asked about after new speech: open (not ticked) and
  * already started — what is being talked about now, or was and stayed open —
  * and never reopened by a person.
  * A point not reached yet is not asked about (nothing to settle yet).

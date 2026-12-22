@@ -10,7 +10,7 @@ import { agendaInput, countdown, elapsedSeconds, moveRow, overrun, stopwatch, up
 /**
  * A call's agenda (wish round 12-10): points with planned minutes, the time
  * cut ("Next") that stores each point's start and end, ticks by people and by
- * Jev from the transcript — a person's untick always wins.
+ * Clef from the transcript — a person's untick always wins.
  */
 
 const t0 = new Date('2026-12-10T10:00:00Z')
@@ -88,7 +88,7 @@ describe('the agenda, pure', () => {
     expect(tickPoint(rec, 'p1', true, 'ben', at(3)).call.agenda[0]!.doneBy).toBe('ben')
   })
 
-  it('asks Jev only about open points that started', () => {
+  it('asks Clef only about open points that started', () => {
     const rec = nextPoint(bare(), at(0))
     expect(pointsToCheck(rec.call.agenda).map((p) => p.id)).toEqual(['p1'])
   })
@@ -144,7 +144,7 @@ describe('the agenda in a call (service + tools)', () => {
     expect(await code(f.service.agendaNext('cat', id))).toBe('not_found')
   })
 
-  it('Jev ticks a point from the transcript (once per gap); an untick by a person stays', async () => {
+  it('Clef ticks a point from the transcript (once per gap); an untick by a person stays', async () => {
     const { f, id } = await meeting()
     await f.service.agendaNext('ann', id)
     f.clock.tick(60_000)

@@ -222,7 +222,7 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     refuse: null as string | null,
   }
   /** Ring notices (wish bfee466e): who was told a call rings / stopped ringing for them. */
-  /** The agenda judge (Jev in the live wiring): every batch asked; titles answered "done". */
+  /** The agenda judge (Clef in the live wiring): every batch asked; titles answered "done". */
   const agenda = { asked: [] as AgendaPointDoneInput[][], done: new Set<string>() }
   const rings: Array<{ kind: 'ringing' | 'stopped'; callId: string; userIds: string[] }> = []
   const waits: Array<{ callId: string; userIds: string[] }> = []

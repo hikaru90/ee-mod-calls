@@ -183,7 +183,7 @@ export type CallsDeps = {
   /** Wish bfee466e: rings people outside the app (an OS notification with Join) and stops it again. */
   ring: CallRingNotice
   /**
-   * Wish round 12-10: Jev's calls.agenda_point_done over one transcript stretch,
+   * Wish round 12-10: Clef's calls.agenda_point_done over one transcript stretch,
    * one answer per point, in order (pickMany in the live wiring).
    */
   agendaJudge: CallAgendaJudge
@@ -1097,7 +1097,7 @@ export function createCallsService(d: CallsDeps) {
   const agendaChecking = new Set<string>()
 
   /**
-   * Wish round 12-10: after new speech, Jev reads what was said (and written in
+   * Wish round 12-10: after new speech, Clef reads what was said (and written in
    * the chat) since the earliest open point started and decides per open point
    * whether it is done; "done" ticks it (agenda.ts tickPoint: never a point a
    * person reopened). At most once per AGENDA_CHECK_GAP_MS per call.

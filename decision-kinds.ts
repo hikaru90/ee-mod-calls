@@ -4,7 +4,7 @@ import type { DecisionKindSpecFull } from 'eigen-sdk/official'
  * Calls' decision kinds (plan/phase-company-brain.md §5). `calls.agenda_point_done`
  * (wish round 12-10): while a call is transcribed, is an agenda point done
  * according to what was said since it started? A closed set (done / not done),
- * so Jev's — never a keyword rule. Enforced: Jev's "done" ticks the point; a
+ * so Clef's — never a keyword rule. Enforced: Clef's "done" ticks the point; a
  * person in the call can always untick it (a person's tick wins, it is never
  * asked again for that stretch). Asked in a batch: one transcript stretch, one
  * question per open point (agenda.ts pointsToCheck).
