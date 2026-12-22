@@ -5,7 +5,7 @@
   import { ErrorNotice } from 'eigen-sdk/official/ui'
   import { Button, Heading } from 'eigen-sdk/official/ui'
   import { Input } from 'eigen-sdk/official/ui'
-  import { Label } from 'eigen-sdk/official/ui'
+  import { Label, NativeSelect, RadioGroup } from 'eigen-sdk/official/ui'
   import { EventFormSections } from 'eigen-sdk/official/ui'
   import { isEmail, type EmailGuest } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
@@ -243,14 +243,19 @@
       {#snippet whenSection()}
         <fieldset class="flex flex-col gap-2">
           <legend class="mb-1.5 text-sm font-medium">{m.calls_form_when()}</legend>
-          <div class="flex flex-wrap items-center gap-4 text-sm">
+          <RadioGroup.Root
+            name="new-call-when"
+            bind:value={when}
+            class="flex flex-wrap items-center gap-4 text-sm"
+            aria-label={m.calls_form_when()}
+          >
             <label class="flex items-center gap-1.5"
-              ><input type="radio" name="new-call-when" value="now" bind:group={when} /> {m.calls_form_now()}</label
+              ><RadioGroup.Item value="now" /> {m.calls_form_now()}</label
             >
             <label class="flex items-center gap-1.5"
-              ><input type="radio" name="new-call-when" value="later" bind:group={when} /> {m.calls_form_later()}</label
+              ><RadioGroup.Item value="later" /> {m.calls_form_later()}</label
             >
-          </div>
+          </RadioGroup.Root>
           <div class="flex flex-wrap gap-3">
             {#if when === 'later'}
               <div class="flex flex-col gap-1.5">
@@ -260,9 +265,8 @@
             {/if}
             <div class="flex flex-col gap-1.5">
               <Label for="new-call-duration">{m.calls_form_duration()}</Label>
-              <select
+              <NativeSelect
                 id="new-call-duration"
-                class="h-9 rounded-md border border-input bg-background px-2 text-sm"
                 bind:value={duration}
               >
                 {#each DURATIONS as mins (mins)}<option value={mins}
@@ -272,7 +276,7 @@
                         ? m.calls_form_hours({ count: mins / 60 })
                         : m.calls_form_hours_minutes({ hours: Math.floor(mins / 60), minutes: mins % 60 })}</option
                   >{/each}
-              </select>
+              </NativeSelect>
             </div>
           </div>
         </fieldset>

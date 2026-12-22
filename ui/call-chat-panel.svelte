@@ -3,7 +3,7 @@
   import Send from '@lucide/svelte/icons/send'
   import X from '@lucide/svelte/icons/x'
   import { onDestroy, onMount, tick } from 'svelte'
-  import { Button, ErrorNotice, Heading } from 'eigen-sdk/official/ui'
+  import { Textarea, Button, ErrorNotice, Heading } from 'eigen-sdk/official/ui'
   import { m } from './m'
   import { enterSends } from 'eigen-sdk/official/ui'
   import { chatParts } from './chat-links'
@@ -29,7 +29,7 @@
   }: { chat: CallChat; onclose: () => void; dictation?: boolean } = $props()
 
   let draft = $state('')
-  let draftEl = $state<HTMLTextAreaElement | undefined>(undefined)
+  let draftEl = $state<HTMLTextAreaElement | null>(null)
   let listEl = $state<HTMLOListElement | undefined>(undefined)
   let voiceActive = $state(false)
   let cursorPlaced = false
@@ -211,22 +211,24 @@
     data-testid="call-chat-form"
   >
     <label class="sr-only" for="call-chat-draft">{m.calls_chat_draft_label()}</label>
-    <textarea
-      bind:this={draftEl}
-      onfocus={() => (cursorPlaced = true)}
-      {onkeydown}
-      {onpaste}
-      id="call-chat-draft"
-      rows="2"
-      maxlength="4000"
-      class={[
-        'field-sizing-content max-h-48 min-h-10 min-w-0 flex-1 resize-y rounded-md border border-white/15 bg-neutral-950 px-3 py-2 text-sm text-neutral-50 caret-white placeholder:text-neutral-500 focus:border-white/40 focus:outline-none disabled:opacity-50',
-        voiceActive && 'hidden',
-      ]}
-      placeholder={m.calls_chat_placeholder()}
-      disabled={chat.sending}
-      bind:value={draft}
-      data-testid="call-chat-draft"></textarea>
+    <!-- the call stage is dark in both themes: the field takes the dark tokens -->
+    <div class={['dark min-w-0 flex-1', voiceActive && 'hidden']}>
+      <Textarea
+        bind:ref={draftEl}
+        onfocus={() => (cursorPlaced = true)}
+        {onkeydown}
+        {onpaste}
+        id="call-chat-draft"
+        rows={2}
+        maxlength={4000}
+        dictation={false}
+        class="max-h-48 min-h-10 text-neutral-50 caret-white"
+        placeholder={m.calls_chat_placeholder()}
+        disabled={chat.sending}
+        bind:value={draft}
+        data-testid="call-chat-draft"
+      />
+    </div>
     {#if dictation}
       <!-- the call stage is dark in both themes: the mic takes the dark tokens -->
       <div class={['dark flex items-center self-stretch', voiceActive && 'min-w-0 flex-1']}>

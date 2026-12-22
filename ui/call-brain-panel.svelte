@@ -4,7 +4,7 @@
   import Send from '@lucide/svelte/icons/send'
   import Share2 from '@lucide/svelte/icons/share-2'
   import X from '@lucide/svelte/icons/x'
-  import { Button, ErrorNotice, Heading } from 'eigen-sdk/official/ui'
+  import { Textarea, Button, ErrorNotice, Heading } from 'eigen-sdk/official/ui'
   import { m } from './m'
   import { enterSends } from 'eigen-sdk/official/ui'
   import { dictateInto } from 'eigen-sdk/official/ui'
@@ -23,7 +23,7 @@
   let { brain, onclose }: { brain: CallBrain; onclose: () => void } = $props()
 
   let question = $state('')
-  let questionEl = $state<HTMLTextAreaElement | undefined>(undefined)
+  let questionEl = $state<HTMLTextAreaElement | null>(null)
   /** The voice bar holds the ask row (recording, transcribing or saying why it can't). */
   let voiceActive = $state(false)
   let cursorPlaced = false
@@ -169,23 +169,25 @@
     data-testid="call-brain-ask"
   >
     <label class="sr-only" for="call-brain-question">{m.calls_brain_ask_label()}</label>
-    <textarea
-      bind:this={questionEl}
-      onfocus={() => (cursorPlaced = true)}
-      id="call-brain-question"
-      onkeydown={enterSends()}
-      rows="2"
-      maxlength="1000"
-      class={[
-        'min-h-10 min-w-0 flex-1 resize-none rounded-md border border-white/15 bg-neutral-950 px-3 py-2 text-sm placeholder:text-neutral-500 focus:border-white/40 focus:outline-none disabled:opacity-50',
-        voiceActive && 'hidden',
-      ]}
-      placeholder={brain.listening
-        ? m.calls_brain_placeholder_on()
-        : m.calls_brain_placeholder_off()}
-      disabled={!brain.listening || brain.asking}
-      bind:value={question}
-      data-testid="call-brain-question"></textarea>
+    <!-- the call stage is dark in both themes: the field takes the dark tokens -->
+    <div class={['dark min-w-0 flex-1', voiceActive && 'hidden']}>
+      <Textarea
+        bind:ref={questionEl}
+        onfocus={() => (cursorPlaced = true)}
+        id="call-brain-question"
+        onkeydown={enterSends()}
+        rows={2}
+        maxlength={1000}
+        dictation={false}
+        class="max-h-48 resize-none text-neutral-50 caret-white"
+        placeholder={brain.listening
+          ? m.calls_brain_placeholder_on()
+          : m.calls_brain_placeholder_off()}
+        disabled={!brain.listening || brain.asking}
+        bind:value={question}
+        data-testid="call-brain-question"
+      />
+    </div>
     <!-- the call stage is dark in both themes: the mic takes the dark tokens -->
     <div class={['dark flex items-center self-stretch', voiceActive && 'min-w-0 flex-1']}>
       <VoiceDictation

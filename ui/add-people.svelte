@@ -1,10 +1,9 @@
 <script lang="ts">
-  import SearchIcon from '@lucide/svelte/icons/search'
   import X from '@lucide/svelte/icons/x'
   import { SvelteSet } from 'svelte/reactivity'
   import type { CallDto, CallPeopleClient } from '../published/client'
   import { shownProblemOf } from '../published/client'
-  import { Button, ErrorNotice, Heading, UserAvatar } from 'eigen-sdk/official/ui'
+  import { SearchField, Button, ErrorNotice, Heading, UserAvatar } from 'eigen-sdk/official/ui'
   import type { ShownError } from 'eigen-sdk/official/ui'
   import { m } from './m'
 
@@ -73,16 +72,14 @@
     <p class="type-small text-neutral-400" data-testid="call-add-people-empty">{m.calls_view_add_people_empty()}</p>
   {:else}
     {#if offered.length > 6}
-      <div class="relative mb-2 w-full">
-        <SearchIcon class="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
-        <input
-          type="search"
-          class="surface-rim h-8 w-full min-w-0 rounded-md bg-card pr-3 pl-9 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label={m.calls_view_add_people_title()}
-          bind:value={filter}
-          data-testid="call-add-people-filter"
-        />
-      </div>
+      <!-- the call stage is dark in both themes: the field takes the dark tokens -->
+      <SearchField
+        containerClass="dark mb-2"
+        class="text-foreground"
+        aria-label={m.calls_view_add_people_title()}
+        bind:value={filter}
+        data-testid="call-add-people-filter"
+      />
     {/if}
     <ul class="flex max-h-64 flex-col gap-1 overflow-y-auto">
       {#each shown as p (p.id)}

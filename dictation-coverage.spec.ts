@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
  * Voice input on every free-text field (plan/shared-memory-voice-agent-tools.md §2), held by
  * the source. Moved here from the core's src/lib/voice/dictation-coverage.spec.ts (this module's part;
  * the UI kit's Input/Textarea/VoiceDictation are covered in the core). The shared Input and Textarea carry dictation themselves (their own component
- * spec); this guard is for fields written as raw `<textarea>` / text `<input>` elements: a
+ * spec); this guard is for fields that opt out of it (`dictation={false}`) and for raw `<textarea>` / text `<input>` elements: a
  * component that has one must render the dictation control (`DictationField` around the
  * field, or `VoiceDictation` in its composer row) or be named below with the reason it has
  * none. A structural check of the markup (tag names and the static `type` attribute), not a
@@ -17,8 +17,9 @@ import { describe, expect, it } from 'vitest'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = here
 
-/** Components with raw free-text fields and no dictation, each with why. */
+/** Components with free-text fields and no dictation, each with why. */
 const NO_DICTATION: Record<string, string> = {
+  'ui/meeting-guests.svelte': 'guests’ email addresses, not text',
 }
 
 function svelteFiles(dir: string): string[] {
@@ -61,14 +62,16 @@ function tagText(markup: string, start: number): string {
   throw new Error(`dictation-coverage: unterminated tag at offset ${start}`)
 }
 
-/** Raw elements a person types free text into: textareas, and inputs typed text (or untyped). */
+/** Elements a person types free text into with no mic of their own: textareas and text (or untyped) inputs, raw or the kit's with `dictation={false}`. */
 export function freeTextFields(source: string): string[] {
   const markup = markupOnly(source)
   const found: string[] = []
-  for (const m of markup.matchAll(/<(textarea|input)\b/g)) {
+  for (const m of markup.matchAll(/<(textarea|input|Textarea|Input)\b/g)) {
     const tag = tagText(markup, m.index)
     if (/\breadonly\b/.test(tag) && !/\breadonly=\{/.test(tag)) continue
-    if (m[1] === 'textarea') {
+    // The kit's own fields carry the mic themselves; one that opts out is guarded like a raw field.
+    if (/^[TI]/.test(m[1]) && !/\bdictation=\{false\}/.test(tag)) continue
+    if (m[1].toLowerCase() === 'textarea') {
       found.push(tag)
       continue
     }
@@ -94,6 +97,7 @@ describe('dictation coverage of raw free-text fields', () => {
     expect(freeTextFields('<textarea bind:value></textarea><input type="email" /><input bind:value={x} /><input type="checkbox" />')).toHaveLength(2)
     expect(freeTextFields('<script>const t = "<textarea>"</script><input type={kind} />')).toHaveLength(1)
     expect(freeTextFields('<textarea readonly>key</textarea>')).toHaveLength(0)
+    expect(freeTextFields('<Textarea bind:value /><Input bind:value={x} /><Textarea dictation={false} /><Input dictation={false} /><Input type="date" dictation={false} />')).toHaveLength(2)
     expect(withFields).toEqual(expect.arrayContaining(['ui/call-chat-panel.svelte']))
   })
 

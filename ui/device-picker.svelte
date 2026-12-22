@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ActiveCall } from './active-call.svelte'
   import X from '@lucide/svelte/icons/x'
-  import { Button, Heading } from 'eigen-sdk/official/ui'
+  import { NativeSelect, Switch, Button, Heading } from 'eigen-sdk/official/ui'
   import type { DeviceKind } from '../published/devices'
   import { shownProblemOf, type CallPeopleClient } from '../published/client'
   import { m } from './m'
@@ -48,6 +48,7 @@
     { kind: 'videoinput', label: m.calls_device_camera, none: m.calls_device_no_camera },
   ]
 
+  /** The list always holds the device in use (its value has no setter): the pick shows until the switch settled. */
   async function choose(kind: DeviceKind, e: Event & { currentTarget: HTMLSelectElement }) {
     const select = e.currentTarget
     await active.chooseDevice(kind, select.value)
@@ -72,7 +73,8 @@
       onclick={onclose}><X /></Button
     >
   </div>
-  <div class="flex flex-col gap-3">
+  <!-- the call stage is dark in both themes: the fields take the dark tokens -->
+  <div class="dark flex flex-col gap-3">
     {#each ROWS as row (row.kind)}
       <div class="flex flex-col gap-1">
         <label for="call-device-{row.kind}" class="text-xs font-medium text-neutral-300"
@@ -87,29 +89,29 @@
             {row.none()}
           </p>
         {:else}
-          <select
+          <NativeSelect
             id="call-device-{row.kind}"
-            class="h-9 w-full min-w-0 rounded-md border border-white/15 bg-neutral-800 px-2 text-sm text-white focus:border-white/40 focus:outline-none"
-            value={active.selected[row.kind]}
+            containerClass="w-full"
+            bind:value={() => active.selected[row.kind], () => {}}
             onchange={(e) => choose(row.kind, e)}
             data-testid="call-device-{row.kind}"
           >
             {#each active.devices[row.kind] as d (d.id)}
               <option value={d.id}>{d.label}</option>
             {/each}
-          </select>
+          </NativeSelect>
         {/if}
       </div>
     {/each}
   </div>
-  <div class="mt-3 flex flex-col gap-3 border-t border-white/10 pt-3" data-testid="call-quality">
+  <div class="dark mt-3 flex flex-col gap-3 border-t border-white/10 pt-3" data-testid="call-quality">
     <div class="flex flex-col gap-1">
       <label for="call-video-quality" class="text-xs font-medium text-neutral-300"
         >{m.calls_device_video_quality()}</label
       >
-      <select
+      <NativeSelect
         id="call-video-quality"
-        class="h-9 w-full min-w-0 rounded-md border border-white/15 bg-neutral-800 px-2 text-sm text-white focus:border-white/40 focus:outline-none"
+        containerClass="w-full"
         value={active.media.videoQuality}
         onchange={(e) => active.setMedia({ videoQuality: e.currentTarget.value as VideoQuality })}
         data-testid="call-video-quality"
@@ -117,15 +119,14 @@
         {#each VIDEO_QUALITIES as q (q)}
           <option value={q}>{VIDEO_QUALITY_LABEL[q]}</option>
         {/each}
-      </select>
+      </NativeSelect>
     </div>
     <label class="flex items-start gap-2 text-xs text-neutral-300">
-      <input
-        type="checkbox"
+      <Switch
         class="mt-0.5"
         checked={active.media.noiseCancellation && active.companyNoiseSuppression}
         disabled={!active.companyNoiseSuppression}
-        onchange={(e) => active.setMedia({ noiseCancellation: e.currentTarget.checked })}
+        onCheckedChange={(on) => active.setMedia({ noiseCancellation: on })}
         data-testid="call-noise-cancellation"
       />
       <span
@@ -136,12 +137,11 @@
     </label>
     {#if people && active.moderator}
       <label class="flex items-start gap-2 text-xs text-neutral-300">
-        <input
-          type="checkbox"
+        <Switch
           class="mt-0.5"
           checked={active.companyNoiseSuppression}
           disabled={companyBusy}
-          onchange={(e) => setCompanyNoise(e.currentTarget.checked)}
+          onCheckedChange={(on) => void setCompanyNoise(on)}
           data-testid="call-company-noise"
         />
         <span
