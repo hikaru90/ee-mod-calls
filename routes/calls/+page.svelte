@@ -260,11 +260,6 @@
 
 <PageFrame testid="calls">
   <PageHeader title={m.calls_list_title()} part="calls">
-    {#snippet info()}
-      <p>
-        {m.calls_list_info()}
-      </p>
-    {/snippet}
     {#snippet actions()}
       <div class="flex items-start gap-2">
         <CallNowButton schedule={scheduleCall} />
