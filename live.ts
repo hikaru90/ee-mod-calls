@@ -30,6 +30,7 @@ import type { CallsDb } from './schema'
 import { dbBrainAnswerStore } from './brain-db-store'
 import { dbRecapTodoStore } from './recap-todo-db-store'
 import { dbCallSettingsStore } from './settings'
+import { dbMissedSeenStore } from './missed-seen'
 import { liveBrain } from './brain-live'
 import { CALLS_CHAT_NOTIFY_CHANNEL, chatSeqOf, dbChatStore } from './chat-db-store'
 import { CALLS_NOTIFY_CHANNEL, dbCallsStore } from './db-store'
@@ -106,6 +107,11 @@ const liveRing = (ctx: OfficialModuleContext): CallRingNotice => ({
     await eachPerson(userIds, async (u) => {
       await ctx.push.clear(u, { tag: ringTag(callId) })
     })
+  },
+  // Clearing a notice also tells the person's open tabs (the core's live channel): the sidebar counts again.
+  async missedSeen({ userId, callId }) {
+    const { ringTag } = await import('./ring-push')
+    await ctx.push.clear(userId, { tag: ringTag(callId) })
   },
   /**
    * Wish round 12-10: people are in a scheduled call these invitees are not in. Skipped for whoever
@@ -233,6 +239,7 @@ export function callsService(ports: CallsPorts, ctx: OfficialModuleContext = cal
       brainAnswers: dbBrainAnswerStore(db),
       recapTodos: dbRecapTodoStore(db),
       settings: dbCallSettingsStore(db),
+      missedSeen: dbMissedSeenStore(db),
       chat: dbChatStore(db),
       chatImages: chatImagesOf(ctx),
       // Privacy mode, read fresh for each viewer (the core's rule: names shown, never stored, masked).

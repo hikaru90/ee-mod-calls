@@ -27,6 +27,7 @@
     type ScheduleResult,
   } from '../../published/client'
   import { CALLS_DEPENDENCY, historyOf } from '../../ui/format'
+  import { markMissedSeen } from '../../ui/missed-seen'
   import { getLiveCalls } from 'eigen-sdk/official/ui'
   import { ErrorNotice } from 'eigen-sdk/official/ui'
   import { PageFrame } from 'eigen-sdk/official/ui'
@@ -133,7 +134,11 @@
   let liveIds = new Set<string>()
   let unsubscribe = () => {}
   let clock: ReturnType<typeof setInterval> | undefined
+  // The missed calls below are seen now, also one that is missed while this page is open (wish 59c52197).
+  const onVisible = () => void markMissedSeen()
   onMount(() => {
+    void markMissedSeen()
+    document.addEventListener('visibilitychange', onVisible)
     presence.connect(browserPresenceChannel)
     clock = setInterval(() => (nowMs = Date.now()), 30_000)
     openAgendaFromLink()
@@ -142,11 +147,12 @@
       const now = new Set(liveCalls.calls.map((c) => c.id))
       const ended = [...liveIds].some((id) => !now.has(id))
       liveIds = now
-      if (ended) void invalidate(CALLS_DEPENDENCY)
+      if (ended) void invalidate(CALLS_DEPENDENCY).then(() => markMissedSeen())
     })
   })
   onDestroy(() => {
     unsubscribe()
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
     presence.close()
     clearInterval(clock)
   })

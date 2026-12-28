@@ -76,6 +76,7 @@ import {
   type GuestLinkStatus,
 } from './guests'
 import type { CallSettings, CallSettingsStore } from './settings'
+import type { MissedSeenStore } from './missed-seen'
 import { mintGuestToken, mintRoomToken, type LiveKitConfig, type RoomControl } from './livekit'
 import {
   accept,
@@ -176,6 +177,8 @@ export type CallsDeps = {
   recapTodos: RecapTodoStore
   /** The company's call settings (wish 94e80c70, ./settings.ts): set by admins, carried in every join token. */
   settings: CallSettingsStore
+  /** When each person last looked at their missed calls (wish 59c52197, ./missed-seen.ts). */
+  missedSeen: MissedSeenStore
   /** The call's chat (./chat.ts): what the people in it write to each other. */
   chat: CallChatStore
   /** Wish 1f63200c: places a call set up here in its host's calendar (Calendar's port in the live wiring). */
@@ -223,6 +226,8 @@ export type CallsPrivacy = (viewerId: string | null) => Promise<CallsPrivacyView
 export type CallRingNotice = {
   ringing(input: { call: CallDto; userIds: string[] }): Promise<void>
   stopped(input: { callId: string; userIds: string[] }): Promise<void>
+  /** Wish 59c52197: they looked at their missed calls (the newest is `callId`): its notice closes, their open tabs count again. */
+  missedSeen(input: { userId: string; callId: string }): Promise<void>
   /** Wish round 12-10: people are in a scheduled call these invitees have not joined (once per call per person). */
   waiting(input: { call: CallDto; userIds: string[] }): Promise<void>
   /**
@@ -393,6 +398,11 @@ const displayName = (p: CallPerson | undefined) => (p ? p.name.trim() || p.email
 /** The people (by id) as one viewer is shown them, and the rule that masked them. */
 type Shown = { people: Map<string, CallPerson>; view: CallsPrivacyView }
 
+/** A call someone else started, over, that the person neither joined nor declined: the /calls row's "Missed". */
+const missedBy = (r: CallRecord, userId: string) =>
+  (r.call.state === 'missed' || r.call.state === 'ended') &&
+  r.call.startedBy !== userId &&
+  r.participants.some((p) => p.userId === userId && p.joinedAt === null && p.response !== 'declined')
 /** Owners and admins moderate calls and set the company's call settings. */
 const isAdmin = (role: 'owner' | 'admin' | 'member' | null) => role === 'owner' || role === 'admin'
 
@@ -1299,6 +1309,31 @@ export function createCallsService(d: CallsDeps) {
       // changed since (round 12-10 — calls with outside people dropped out of the list).
       for (const r of await d.store.listForUser(actor.userId, n)) if (shown(r) && (await d.directory.role(actor.userId)) && (joinedIt(r, actor.userId) || (await eligible(actor.userId, r)))) out.push(dto(r, people))
       return out
+    },
+
+    /** When the person last looked at their missed calls; null: never. */
+    async missedSeenAt(userId: string): Promise<string | null> {
+      return iso(await d.missedSeen.get(userId))
+    },
+
+    /**
+     * Wish 59c52197: the person looked at their missed calls (the /calls page): every call they missed
+     * up to now is seen, and the sidebar's number leaves it out. With nothing new among their newest
+     * calls nothing is stored and no tab is told.
+     */
+    async markMissedSeen(userId: string): Promise<{ missedSeenAt: string | null }> {
+      const [before, recent] = await Promise.all([d.missedSeen.get(userId), d.store.listForUser(userId, LIST_LIMIT)])
+      const over = (r: CallRecord) => (r.call.endedAt ?? r.call.startedAt).getTime()
+      const fresh = recent
+        .filter((r) => missedBy(r, userId) && (before === null || over(r) > before.getTime()))
+        .sort((a, b) => over(b) - over(a))
+      if (fresh.length === 0) return { missedSeenAt: iso(before) }
+      const at = now()
+      await d.missedSeen.set(userId, at)
+      await d.ring
+        .missedSeen({ userId, callId: fresh[0].call.id })
+        .catch((err: unknown) => console.error('[calls] telling the open tabs about seen missed calls failed', err))
+      return { missedSeenAt: at.toISOString() }
     },
 
     /** The person's view of a call for the live stream, or null when it is none of their business. */

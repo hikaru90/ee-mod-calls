@@ -8,6 +8,7 @@ import { livekitConfig, type RoomControl } from './livekit'
 import { MemoryCallsDirectory, MemoryCallsStore } from './memory-store'
 import { callsReporter } from './interactions'
 import { memoryCallSettingsStore } from './settings'
+import { memoryMissedSeenStore } from './missed-seen'
 import { createCallsService, type CallCalendarEvent, type CallsDeps, type CallSpeech, type MeetingNoticeKind } from './service'
 import { MemoryTranscriptStore } from './transcript'
 import { error } from '@sveltejs/kit'
@@ -225,6 +226,8 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
   /** The agenda judge (Clef in the live wiring): every batch asked; titles answered "done". */
   const agenda = { asked: [] as AgendaPointDoneInput[][], done: new Set<string>() }
   const rings: Array<{ kind: 'ringing' | 'stopped'; callId: string; userIds: string[] }> = []
+  /** Whose open tabs were told that missed calls are seen (wish 59c52197). */
+  const seen: Array<{ userId: string; callId: string }> = []
   const waits: Array<{ callId: string; userIds: string[] }> = []
   /** Meeting notices to colleagues: added (wish 82d4a652), moved, called off. */
   const meetings: Array<{ kind: MeetingNoticeKind; callId: string; userIds: string[] }> = []
@@ -285,6 +288,7 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
     brainAnswers,
     recapTodos,
     settings,
+    missedSeen: memoryMissedSeenStore(),
     chat,
     calendar: {
       async place(userId, event) {
@@ -300,6 +304,9 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
       },
       async stopped({ callId, userIds }) {
         rings.push({ kind: 'stopped', callId, userIds })
+      },
+      async missedSeen(input) {
+        seen.push(input)
       },
       async waiting({ call, userIds }) {
         waits.push({ callId: call.id, userIds })
@@ -321,5 +328,5 @@ export function fixture(opts: { env?: Record<string, string | undefined> } = {})
   }
   const service = createCallsService(deps)
   const user = (userId: string) => ({ kind: 'user' as const, userId })
-  return { store, directory, contexts, closed, removed, muted, settings, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, recapTodos, chat, calendar, rings, waits, meetings, agenda, privacy, ledger, ledgerState, reporter }
+  return { store, directory, contexts, closed, removed, muted, settings, mail, logged, clock, deps, service, user, speech, transcripts, brain, brainAnswers, recapTodos, chat, calendar, rings, seen, waits, meetings, agenda, privacy, ledger, ledgerState, reporter }
 }

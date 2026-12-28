@@ -242,3 +242,9 @@ export const callSettings = pgTable('call_setting', {
   updatedBy: text('updated_by').notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 })
+
+/** When a person last looked at their missed calls (module migration 0005, wish 59c52197). */
+export const callMissedSeen = pgTable('call_missed_seen', {
+  userId: text('user_id').primaryKey(),
+  seenAt: timestamp('seen_at', { withTimezone: true }).notNull(),
+})

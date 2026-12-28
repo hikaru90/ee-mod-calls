@@ -19,6 +19,7 @@ export const CALLS_WRITE_TOOLS = [
 
 export const CALLS_TOOL_NAMES = [
   'calls.list',
+  'calls.mark_missed_seen',
   'calls.start',
   'calls.end',
   'calls.schedule',
