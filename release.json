@@ -1,6 +1,6 @@
 {
   "id": "calls",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "coreApi": "^1.22.0",
   "mounts": [
     {
